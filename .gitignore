@@ -1,0 +1,8 @@
+.env
+node_modules/
+.DS_Store
+verification/
+
+# Local customer scans and supplied evaluation exports
+scaned copies/
+*_Evaluation.csv

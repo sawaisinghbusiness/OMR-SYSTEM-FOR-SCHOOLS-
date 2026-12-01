@@ -1,0 +1,3 @@
+function connection(url){return new Promise((resolve,reject)=>{const socket=new WebSocket(url),pending=new Map(),listeners=new Map();let id=0;socket.onopen=()=>resolve({call:(method,params={})=>new Promise((done,fail)=>{const n=++id,timer=setTimeout(()=>{pending.delete(n);fail(Error('CDP timeout '+method))},90000);pending.set(n,m=>{clearTimeout(timer);m.error?fail(Error(m.error.message)):done(m.result)});socket.send(JSON.stringify({id:n,method,params}))}),on:(name,fn)=>listeners.set(name,fn),close:()=>socket.close()});socket.onerror=reject;socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){pending.get(m.id)?.(m);pending.delete(m.id)}else listeners.get(m.method)?.(m.params)}})}
+
+module.exports={connection};

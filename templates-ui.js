@@ -1,0 +1,157 @@
+// OMR template screens: list, one page per template, and the create/edit editor.
+// Printable templates are generated-Bhaskar geometry the app both prints and reads.
+// KV and legacy Bhaskar are measured printed papers: shown, never edited.
+
+const PRINTED = {
+  kv: {name: 'KV printed science sheet', spec: '100 questions · A–D · 8-digit roll · CLASS and SECTION',
+    use: 'Evaluates student scans', detail: 'Use this template with your existing KV sheets.',
+    action: '<a class="button" href="#new/kv">Create a KV test</a>'},
+  legacy: {name: 'Printed Bhaskar sheet', spec: '100 questions · 1–5 · 5-digit roll · round markers',
+    use: 'Evaluates student scans', detail: 'The existing printed Bhaskar answer sheet. Its bubble positions were measured from real scans, so it cannot be edited here. Option 5 is usually set to mean “not attempted”.',
+    action: '<a class="button" href="#new/printed">Create a test with this sheet</a>'},
+};
+const blankDesign = {institute: '', title: 'ANSWER SHEET', fields: ['STUDENT NAME', 'TEST DATE', 'BATCH', 'SUBJECT'], instructions: ['Fill one circle completely with black/blue pen.', 'Do not fold, crop markers or make stray marks.']};
+const spec = t => `${t.questions} questions · ${t.options} options · ${t.roll_digits}-digit roll · ${t.sets_enabled ? 'set codes A–D' : 'no set codes'}`;
+
+export async function templateScreens(main, route, h) {
+  const [, id = '', extra = ''] = route;
+  if (!id) return list(main, h);
+  if (PRINTED[id]) return printedPage(main, id, h);
+  if (id === 'new') return editor(main, null, extra || null, h);
+  if (extra === 'edit') return editor(main, id, null, h);
+  return detail(main, id, h);
+}
+
+function checkBadge(t, h) {
+  const c = t.self_check || {};
+  if (c.passed) return h.state('Self-check passed', 'ready');
+  if (c.cases) return h.state('Self-check failed', 'review');
+  return h.state('Not checked yet', 'queued');
+}
+
+async function list(main, h) {
+  const items = await h.api('/api/v1/sheet-templates'); if (!h.current()) return;
+  const row = t => `<div class="tpl-row"><span class="tpl-main"><a href="#templates/${encodeURIComponent(t.id)}"><strong>${h.esc(t.name)}</strong></a>${t.is_default ? '<em class="tpl-tag">Default</em>' : ''}<small>${h.esc(spec(t))}</small></span><span class="tpl-use">Prints sheets · evaluates student scans<small>${t.used_by ? `Used by ${t.used_by} test${t.used_by > 1 ? 's' : ''}` : 'Not used yet'}</small></span>${checkBadge(t, h)}<button type="button" class="secondary" data-template-pdf="${h.esc(String(t.id))}" aria-label="Download PDF: ${h.esc(t.name)}">Download PDF</button></div>`;
+  const printed = Object.entries(PRINTED).map(([key, p]) => `<a class="tpl-row" href="#templates/${key}"><span class="tpl-main"><strong>${p.name}</strong><small>${p.spec}</small></span><span class="tpl-use">${p.use}</span>${h.state('Read only', 'queued')}<span aria-hidden="true" class="tpl-go">→</span></a>`).join('');
+  main.innerHTML = h.heading('OMR templates', '', '<a class="button" href="#templates/new">+ New template</a>') +
+    `<section class="panel"><div class="panel-title"><h2>Printable templates</h2></div><div class="tpl-list">${items.map(row).join('') || '<div class="empty"><h3>No templates yet</h3></div>'}</div></section>` +
+    `<section class="panel"><div class="panel-title"><h2>Existing printed papers</h2></div><div class="tpl-list">${printed}</div></section>`;
+  for (const button of main.querySelectorAll("[data-template-pdf]")) {
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await h.download("/api/v1/sheet-templates/" + encodeURIComponent(button.dataset.templatePdf) + "/sheet.pdf", "omr-template.pdf"); }
+      finally { button.disabled = false; }
+    };
+  }
+}
+
+function printedPage(main, key, h) {
+  const p = PRINTED[key];
+  main.innerHTML = '<a href="#templates" class="breadcrumb">OMR templates</a>' + h.heading(p.name, p.spec) +
+    `<section class="panel"><div class="panel-body tpl-printed"><dl class="tpl-spec"><div><dt>What it does</dt><dd>${p.use}</dd></div></dl><p>${p.detail}</p><div class="toolbar">${p.action}</div></div></section>`;
+}
+
+async function detail(main, id, h) {
+  const t = await h.api('/api/v1/sheet-templates/' + id); if (!h.current()) return;
+  const d = t.design, c = t.self_check || {};
+  main.innerHTML = '<a href="#templates" class="breadcrumb">OMR templates</a>' +
+    h.heading(h.esc(t.name), h.esc(spec(t)) + ` · revision ${t.revision}`, `<div class="toolbar"><a class="button secondary" href="#templates/${t.id}/edit">Edit</a><button class="secondary" id="tplPdf">Blank PDF ↓</button><a class="button" href="#new/t/${t.id}">Use in a new test</a></div>`) +
+    `<div class="tpl-layout"><section class="panel tpl-preview-panel"><div class="panel-title"><h2>Sheet preview</h2></div><div class="panel-body"><div class="tpl-preview" id="tplPreview" aria-busy="true"></div></div></section>
+    <div class="tpl-side">
+      <section class="panel"><div class="panel-title"><h2>Paper</h2>${t.is_default ? '<em class="tpl-tag">Default</em>' : ''}</div><div class="panel-body"><dl class="tpl-spec"><div><dt>Questions</dt><dd>${t.questions}</dd></div><div><dt>Options</dt><dd>${t.options === 5 ? '1–5' : '1–4'}</dd></div><div><dt>Roll digits</dt><dd>${t.roll_digits}</dd></div><div><dt>Set codes</dt><dd>${t.sets_enabled ? 'A–D' : 'None'}</dd></div><div><dt>Used by</dt><dd>${t.used_by} test${t.used_by === 1 ? '' : 's'}</dd></div><div><dt>Logo</dt><dd>${t.has_logo ? 'Custom' : 'Bhaskar logo'}</dd></div></dl></div></section>
+      <section class="panel"><div class="panel-title"><h2>Header</h2></div><div class="panel-body"><dl class="tpl-spec tpl-spec-wide"><div><dt>Institute</dt><dd>${h.esc(d.institute)}</dd></div><div><dt>Title</dt><dd>${h.esc(d.title)}</dd></div><div><dt>Writing lines</dt><dd>${h.esc(d.fields.join(' · ') || '—')}</dd></div><div><dt>Instructions</dt><dd>${d.instructions.map(h.esc).join('<br>') || '—'}</dd></div></dl></div></section>
+      <section class="panel"><div class="panel-title"><h2>Reading check</h2>${checkBadge(t, h)}</div><div class="panel-body">${c.cases ? `<ul class="tpl-checks">${c.cases.map(x => `<li data-ok="${x.passed}">${x.passed ? '✓' : '✕'} ${h.esc(x.case)}${x.problems.length ? ' · ' + h.esc(x.problems.join(', ')) : ''}</li>`).join('')}</ul><p class="subtle">Print one copy and scan it below before using it with students.</p>` : '<p class="subtle">This template is checked the next time it is saved.</p>'}
+        <form id="tplScan" class="tpl-scan"><label class="field">Check a printed and scanned copy<input type="file" name="file" accept=".jpg,.jpeg,.png,.pdf" required></label><button type="submit" class="secondary">Read scan</button></form><div id="tplScanResult" role="status"></div></div></section>
+      ${t.is_default ? '' : `<button type="button" class="quiet danger-text" id="tplArchive">Archive template</button>`}
+    </div></div>`;
+  h.api(`/api/v1/sheet-templates/${t.id}/preview.png`, {blob: true}).then(blob => {
+    const box = document.querySelector('#tplPreview'); if (!box) return;
+    const url = URL.createObjectURL(blob); box.removeAttribute('aria-busy');
+    box.innerHTML = `<img src="${url}" alt="Preview of the ${h.esc(t.name)} answer sheet">`;
+  }).catch(e => h.toast(e.message, true));
+  document.querySelector('#tplPdf').onclick = () => h.download(`/api/v1/sheet-templates/${t.id}/sheet.pdf`, 'omr-template.pdf');
+  document.querySelector('#tplScan').onsubmit = e => {
+    e.preventDefault(); h.busy(e.currentTarget, async () => {
+      const r = await h.api(`/api/v1/sheet-templates/${t.id}/check-scan`, {method: 'POST', body: new FormData(e.target)});
+      const box = document.querySelector('#tplScanResult'); box.className = 'format-check'; box.dataset.state = r.matches ? 'ok' : 'mismatch';
+      box.innerHTML = r.matches ? `<strong>Scan matches this template.</strong><span>Roll ${h.esc(r.roll)} · T.NO. ${h.esc(r.test_code)}${t.sets_enabled ? ' · set ' + h.esc(r.set_code || '?') : ''} · ${r.answered} of ${r.questions} answers read${r.flagged ? ` · ${r.flagged} need review` : ''}</span>` : `<strong>Scan does not match</strong><p>${h.esc(r.message)}</p>`;
+    });
+  };
+  document.querySelector('#tplArchive')?.addEventListener('click', async () => {
+    if (!confirm('Archive this template? Existing tests keep their own copy of the sheet.')) return;
+    try { await h.api(`/api/v1/sheet-templates/${t.id}/archive`, {method: 'POST'}); location.hash = 'templates'; h.toast('Template archived'); } catch (e) { h.toast(e.message, true); }
+  });
+}
+
+async function editor(main, id, fromId, h) {
+  const source = id || fromId ? await h.api('/api/v1/sheet-templates/' + (id || fromId)) : null; if (!h.current()) return;
+  const t = source ? {...source, design: {...blankDesign, ...source.design}} : {name: '', questions: 100, options: 5, roll_digits: 5, sets_enabled: true, design: {...blankDesign}, used_by: 0, has_logo: false};
+  if (fromId) { t.name = t.name + ' (copy)'; t.used_by = 0; }
+  const locked = !!id && t.used_by > 0, d = t.design;
+  const sel = (name, values, current, label) => `<div class="field"><label for="${name}">${label}</label><select id="${name}" name="${name}" ${locked ? 'disabled' : ''}>${values.map(([v, l]) => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  main.innerHTML = `<a href="${id ? '#templates/' + id : '#templates'}" class="breadcrumb">${id ? h.esc(t.name) : 'OMR templates'}</a>` + h.heading(id ? 'Edit template' : 'New template', '') +
+    `<div class="tpl-layout"><form id="tplForm" class="panel" novalidate>
+      <section class="panel-body form-section"><h2>Template</h2>${h.field('Template name', 'tplName', 'text', t.name, 'required minlength="2" maxlength="80" placeholder="e.g. Weekly test · 60 questions"')}</section>
+      <section class="panel-body form-section"><h2>Paper</h2>${locked ? `<p class="hint">${t.used_by} test${t.used_by > 1 ? 's use' : ' uses'} this template, so its questions, options, roll digits and set codes are fixed. Printed sheets must keep matching. Use “Copy to change paper” to make a new template with different paper settings.</p>` : ''}
+        <div class="form-grid">${h.field('Printed questions', 'tplQuestions', 'number', t.questions, `required min="10" max="120" step="1" ${locked ? 'disabled' : ''}`)}${sel('tplOptions', [[5, '1 / 2 / 3 / 4 / 5'], [4, '1 / 2 / 3 / 4']], t.options, 'Options per question')}${sel('tplRoll', [[4, '4 digits'], [5, '5 digits'], [6, '6 digits']], t.roll_digits, 'Roll number digits')}</div>
+        <label class="scanner-checkbox"><input type="checkbox" id="tplSets" ${t.sets_enabled ? 'checked' : ''} ${locked ? 'disabled' : ''}>Print SET CODE bubbles (A–D) for different question-paper sets</label></section>
+      <section class="panel-body form-section"><h2>Header</h2>
+        ${h.field('Institute name', 'tplInstitute', 'text', d.institute, 'required maxlength="60" placeholder="भास्कर क्लासेज, बाड़मेर"')}
+        ${h.field('Sheet title', 'tplTitle', 'text', d.title, 'required maxlength="40"')}
+        <fieldset class="tpl-fieldset"><legend>Writing lines on the sheet</legend><div class="form-grid">${[0, 1, 2, 3].map(i => h.field('Line ' + (i + 1), 'tplField' + i, 'text', d.fields[i] || '', 'maxlength="24"')).join('')}</div><small class="subtle">With four lines, lines 2 and 3 share one row. Leave a line blank to drop it.</small></fieldset>
+        ${[0, 1].map(i => h.field('Instruction ' + (i + 1), 'tplInstruction' + i, 'text', d.instructions[i] || '', 'maxlength="70"')).join('')}</section>
+      <section class="panel-body form-section"><h2>Logo</h2><p class="subtle">PNG or JPEG, up to 1 MB. It is printed in the top-left box; the Bhaskar logo is used when none is added.</p>
+        <div class="toolbar"><input type="file" id="tplLogo" accept=".png,.jpg,.jpeg" aria-label="Logo image">${t.has_logo && id ? '<button type="button" class="quiet" id="tplLogoRemove">Use Bhaskar logo</button>' : ''}</div></section>
+      <div class="panel-body tpl-actions"><span id="tplStatus" class="subtle" role="status"></span>${id ? `<button type="button" class="secondary" id="tplSaveNew">${locked ? 'Copy to change paper' : 'Save as new template'}</button>` : ''}<button type="submit">${id ? 'Save changes' : 'Create template'}</button></div>
+    </form>
+    <section class="panel tpl-preview-panel"><div class="panel-title"><h2>Live preview</h2><span class="subtle" id="tplPreviewState"></span></div><div class="panel-body"><div class="tpl-preview" id="tplPreview"></div></div></section></div>`;
+  const form = document.querySelector('#tplForm'), $ = s => document.querySelector(s);
+  const body = () => ({name: $('#tplName').value.trim(), questions: Number($('#tplQuestions').value), options: Number($('#tplOptions').value),
+    roll_digits: Number($('#tplRoll').value), sets_enabled: $('#tplSets').checked,
+    design: {institute: $('#tplInstitute').value.trim(), title: $('#tplTitle').value.trim(),
+      fields: [0, 1, 2, 3].map(i => $('#tplField' + i).value.trim()).filter(Boolean),
+      instructions: [0, 1].map(i => $('#tplInstruction' + i).value.trim()).filter(Boolean)}});
+  let timer = null, previewUrl = null, seq = 0;
+  async function refresh() {
+    if (!form.isConnected) return;
+    const mine = ++seq, state = $('#tplPreviewState'); if (!state) return; state.textContent = 'Updating…';
+    try {
+      const b = body();
+      if (!Number.isInteger(b.questions) || b.questions < 10 || b.questions > 120) {
+        state.textContent = 'Enter 10–120 whole questions to update the preview.';
+        return;
+      }
+      const sampleHeader = !b.design.institute || !b.design.title;
+      b.design.institute ||= $('#tplInstitute').placeholder;
+      b.design.title ||= blankDesign.title;
+      const blob = await h.api('/api/v1/sheet-templates/draft-preview.png', {method: 'POST', body: JSON.stringify({...b, name: 'Preview', template_id: id || fromId || null}), blob: true});
+      if (mine !== seq || !$('#tplPreview')) return;
+      if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl = URL.createObjectURL(blob);
+      $('#tplPreview').innerHTML = `<img src="${previewUrl}" alt="Live preview of the answer sheet">`; state.textContent = sampleHeader ? 'Sample header' : 'Up to date';
+    } catch (e) { if (mine === seq) state.textContent = e.message; }
+  }
+  form.addEventListener('input', () => { ++seq; clearTimeout(timer); timer = setTimeout(refresh, 450); });
+  refresh();
+  const showCheck = e => {
+    const c = e.detail?.self_check; $('#tplStatus').innerHTML = c ? 'Not saved. Reading check: ' + c.cases.filter(x => !x.passed).map(x => h.esc(x.case + ' (' + x.problems.join(', ') + ')')).join('; ') : '';
+  };
+  async function save(asNew) {
+    if (!form.reportValidity()) return;
+    const b = body(); if (asNew && id) b.name = b.name === t.name ? t.name + ' (new)' : b.name;
+    const status = $('#tplStatus'); status.textContent = 'Printing and reading back the sheet…';
+    try {
+      const saved = await h.api(asNew || !id ? '/api/v1/sheet-templates' : '/api/v1/sheet-templates/' + id, {method: asNew || !id ? 'POST' : 'PUT', body: JSON.stringify(b)});
+      const logo = $('#tplLogo').files[0];
+      if (logo) { const data = new FormData(); data.append('file', logo); await h.api(`/api/v1/sheet-templates/${saved.id}/logo`, {method: 'POST', body: data}); }
+      h.toast(asNew || !id ? 'Template created. Reading check passed.' : 'Template saved. Reading check passed.'); location.hash = 'templates/' + saved.id;
+    } catch (e) { status.textContent = e.message; showCheck(e); }
+  }
+  form.onsubmit = e => { e.preventDefault(); save(false); };
+  // Locked paper fields: open an unlocked copy instead of saving the same geometry again.
+  $('#tplSaveNew')?.addEventListener('click', () => { if (locked) location.hash = 'templates/new/' + id; else save(true); });
+  $('#tplLogoRemove')?.addEventListener('click', async () => { try { await h.api(`/api/v1/sheet-templates/${id}/logo/remove`, {method: 'POST'}); h.toast('Bhaskar logo restored'); h.render(); } catch (e) { h.toast(e.message, true); } });
+}
+
+export function templateOptions(templates) {
+  return templates.filter(t => !t.is_default).map(t => `<option value="tpl:${t.id}">${t.name.replace(/[<>&"]/g, '')} · ${t.questions} questions</option>`).join('');
+}

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>OMR desk · Bhaskar Classes</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="desktop.css"><script src="config.js"></script><script type="module" src="app.js"></script></head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app-shell">
+  <aside class="sidebar"><a class="brand" href="#tests"><img src="assets/logo.webp" alt="Bhaskar Classes"><span>OMR desk</span></a>
+    <nav aria-label="Workspace"><a href="#tests" data-nav="tests">Tests</a><a href="#students" data-nav="students">Students</a><a href="#templates" data-nav="templates">OMR templates</a><a href="#reports" data-nav="reports">Reports</a><a href="#connection" data-nav="connection">Workspace</a></nav>
+    
+  </aside>
+  <div class="workspace"><header class="topbar"><button class="quiet" id="signOut" hidden>Sign out</button></header>
+    <main id="main" tabindex="-1"></main>
+    
+  </div>
+</div>
+<div id="notice" role="status" aria-live="polite" hidden></div>
+<dialog id="sheetDialog" aria-labelledby="sheetTitle"><div class="dialog-top"><div><h2 id="sheetTitle">Review sheet</h2><p id="sheetSubtitle"></p></div><button class="quiet" id="closeSheet" aria-label="Close sheet review">Close ×</button></div><div id="sheetContent"></div></dialog>
+</body></html>
