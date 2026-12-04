@@ -31,18 +31,37 @@ function checkBadge(t, h) {
 
 async function list(main, h) {
   const items = await h.api('/api/v1/sheet-templates'); if (!h.current()) return;
-  const row = t => `<div class="tpl-row"><span class="tpl-main"><a href="#templates/${encodeURIComponent(t.id)}"><strong>${h.esc(t.name)}</strong></a>${t.is_default ? '<em class="tpl-tag">Default</em>' : ''}<small>${h.esc(spec(t))}</small></span><span class="tpl-use">Prints sheets · evaluates student scans<small>${t.used_by ? `Used by ${t.used_by} test${t.used_by > 1 ? 's' : ''}` : 'Not used yet'}</small></span>${checkBadge(t, h)}<button type="button" class="secondary" data-template-pdf="${h.esc(String(t.id))}" aria-label="Download PDF: ${h.esc(t.name)}">Download PDF</button></div>`;
+  const row = t => `<div class="tpl-row"><span class="tpl-main"><a href="#templates/${encodeURIComponent(t.id)}"><strong>${h.esc(t.name)}</strong></a>${t.is_default ? '<em class="tpl-tag">Default</em>' : ''}<small>${h.esc(spec(t))}</small></span><span class="tpl-use">Prints sheets · evaluates student scans<small>${t.used_by ? `Used by ${t.used_by} test${t.used_by > 1 ? 's' : ''}` : 'Not used yet'}</small></span>${checkBadge(t, h)}<button type="button" class="secondary" data-template-pdf="${h.esc(String(t.id))}" data-template-name="${h.esc(t.name)}" aria-label="Download PDF: ${h.esc(t.name)}">Download PDF</button></div>`;
   const printed = Object.entries(PRINTED).map(([key, p]) => `<a class="tpl-row" href="#templates/${key}"><span class="tpl-main"><strong>${p.name}</strong><small>${p.spec}</small></span><span class="tpl-use">${p.use}</span>${h.state('Read only', 'queued')}<span aria-hidden="true" class="tpl-go">→</span></a>`).join('');
-  main.innerHTML = h.heading('OMR templates', '', '<a class="button" href="#templates/new">+ New template</a>') +
+  main.innerHTML = h.heading('OMR templates', '', '<button type="button" class="secondary" id="tplSaveAll">Download all to folder</button> <a class="button" href="#templates/new">+ New template</a>') +
     `<section class="panel"><div class="panel-title"><h2>Printable templates</h2></div><div class="tpl-list">${items.map(row).join('') || '<div class="empty"><h3>No templates yet</h3></div>'}</div></section>` +
     `<section class="panel"><div class="panel-title"><h2>Existing printed papers</h2></div><div class="tpl-list">${printed}</div></section>`;
   for (const button of main.querySelectorAll("[data-template-pdf]")) {
     button.onclick = async () => {
       button.disabled = true;
-      try { await h.download("/api/v1/sheet-templates/" + encodeURIComponent(button.dataset.templatePdf) + "/sheet.pdf", "omr-template.pdf"); }
+      try { await h.download("/api/v1/sheet-templates/" + encodeURIComponent(button.dataset.templatePdf) + "/sheet.pdf", fileName(button.dataset.templateName)); }
       finally { button.disabled = false; }
     };
   }
+  const saveAll = main.querySelector('#tplSaveAll');
+  saveAll.onclick = async () => {
+    saveAll.disabled = true;
+    try {
+      if (window.pywebview?.api?.save_templates_to_folder) {
+        // Desktop: Windows folder picker, then every template is saved there as its own PDF.
+        const r = await window.pywebview.api.save_templates_to_folder();
+        if (r.error) throw Error(r.error);
+        if (r.saved) h.toast(`${r.files.length} template PDF${r.files.length === 1 ? '' : 's'} saved in ${r.folder}`);
+      } else {
+        for (const t of items) await h.download(`/api/v1/sheet-templates/${encodeURIComponent(t.id)}/sheet.pdf`, fileName(t.name));
+      }
+    } catch (e) { h.toast(e.message, true); }
+    finally { saveAll.disabled = false; }
+  };
+}
+
+function fileName(name) {
+  return (String(name || 'OMR template').replace(/[<>:"\\/|?*\x00-\x1f]+/g, ' ').trim() || 'OMR template') + '.pdf';
 }
 
 function printedPage(main, key, h) {
@@ -69,7 +88,7 @@ async function detail(main, id, h) {
     const url = URL.createObjectURL(blob); box.removeAttribute('aria-busy');
     box.innerHTML = `<img src="${url}" alt="Preview of the ${h.esc(t.name)} answer sheet">`;
   }).catch(e => h.toast(e.message, true));
-  document.querySelector('#tplPdf').onclick = () => h.download(`/api/v1/sheet-templates/${t.id}/sheet.pdf`, 'omr-template.pdf');
+  document.querySelector('#tplPdf').onclick = () => h.download(`/api/v1/sheet-templates/${t.id}/sheet.pdf`, fileName(t.name));
   document.querySelector('#tplScan').onsubmit = e => {
     e.preventDefault(); h.busy(e.currentTarget, async () => {
       const r = await h.api(`/api/v1/sheet-templates/${t.id}/check-scan`, {method: 'POST', body: new FormData(e.target)});
