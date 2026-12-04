@@ -79,7 +79,7 @@ async function render(){
 
 function login(){
   const local=config.authProvider==='local';
-  main.innerHTML=`<div class="login-wrap"><div class="panel"><div class="panel-body"><img class="login-logo" src="assets/logo.webp" alt="Bhaskar Classes"><h1>OMR workspace</h1><form id="loginForm">${local?'<details><summary>Sign in with an access token</summary>'+field('Local admin token','localToken','password','','autocomplete="off"')+'</details>':field('Admin email','email','email','','required autocomplete="username"')+field('Password','password','password','','required autocomplete="current-password"')}<button type="submit">${local?'Open workspace':'Sign in'}</button></form></div></div></div>`;
+  main.innerHTML=`<div class="login-wrap"><div class="panel"><div class="panel-body"><img class="login-logo" src="assets/tubexh-logo.png" alt="TubeXH"><h1>OMR Reader <span class="subtle">by TubeXH</span></h1><form id="loginForm">${local?'<details><summary>Sign in with an access token</summary>'+field('Local admin token','localToken','password','','autocomplete="off"')+'</details>':field('Admin email','email','email','','required autocomplete="username"')+field('Password','password','password','','required autocomplete="current-password"')}<button type="submit">${local?'Open workspace':'Sign in'}</button></form></div></div></div>`;
   document.querySelector('#loginForm').onsubmit=e=>{e.preventDefault();busy(e.currentTarget,async()=>{
     const form=new FormData(e.target);
     if(local){token=form.get('localToken');if(!token){const response=await fetch(config.apiUrl+'/local-session');const result=await response.json();if(!response.ok)throw Error(result.detail||'Local trial is not available');token=result.token}}
