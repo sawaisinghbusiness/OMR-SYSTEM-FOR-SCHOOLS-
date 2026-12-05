@@ -1,6 +1,7 @@
 import {mountScanner,stopScanner} from './scanner-ui.js';
 import {desktopContext,activationScreen,workspaceScreen,mountFolderIntake} from './desktop-ui.js';
 import {templateScreens,templateOptions} from './templates-ui.js';
+import {homeScreen,editorScreen,evaluateScreen,reportsScreen,stopEvaluation} from './workflow-ui.js';
 const config={...window.OMR_CONFIG};
 config.apiUrl=sessionStorage.getItem('omr-api')||config.apiUrl;
 let keyPreviewUrl=null,uploadsInFlight=false;
@@ -57,8 +58,9 @@ function animateNavigation(route){
 async function render(){
   if(config.desktop){try{const ctx=await desktopContext();token=ctx.token;config.apiUrl=ctx.apiUrl;sessionStorage.removeItem('omr-api')}catch(e){main.innerHTML='<div class=empty><h1>Opening your local workspace…</h1><p>'+esc(e.message)+'</p></div>';return}}
   const turn=++revision;if(keyPreviewUrl){URL.revokeObjectURL(keyPreviewUrl);keyPreviewUrl=null}clearInterval(poll);poll=null;
-  const [route='tests',id='',tab='setup']=location.hash.slice(1).split('/');
-  document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===(route==='test'||route==='new'?'tests':route)));
+  const [route='home',id='',tab='setup']=location.hash.slice(1).split('/');
+  if(route!=='evaluate')stopEvaluation();
+  document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===(route==='test'||route==='new'||route==='tests'?'edit':route)));
   document.querySelector('#signOut').hidden=!token&&!window.OMR_GET_TOKEN;
   if(config.desktop){const st=await api('/desktop/status');document.querySelector('#signOut').hidden=true;if(!st.active){activationScreen(main,st,{api,esc,render,toast});return}}
   if(route==='connection'){if(config.desktop)await workspaceScreen(main,{api,esc,toast});else await localWorkspace();if(turn===revision)animateNavigation(location.hash.slice(1)||'tests');return}
@@ -67,13 +69,18 @@ async function render(){
   try{
     await api('/api/v1/me');
     if(turn!==revision)return;
-    if(route==='students')await students(turn);
+    const wf={api,esc,toast,download,config,current:()=>turn===revision};
+    if(route==='home'||route==='')await homeScreen(main,wf);
+    else if(route==='edit')await editorScreen(main,id,wf);
+    else if(route==='evaluate')await evaluateScreen(main,id,wf);
+    else if(route==='reports')await reportsScreen(main,id,wf);
+    else if(route==='students')await students(turn);
     else if(route==='templates')await templateScreens(main,location.hash.slice(1).split('/'),{api,esc,heading,field,toast,busy,download,state,render,current:()=>turn===revision});
-    else if(route==='reports')await reportsPage(turn);
     else if(route==='new')await newTest(turn);
     else if(route==='test'&&id)await testPage(id,tab,turn);
-    else await tests(turn);
-    if(turn===revision)animateNavigation(location.hash.slice(1)||'tests');
+    else if(route==='tests')await tests(turn);
+    else await homeScreen(main,wf);
+    if(turn===revision)animateNavigation(location.hash.slice(1)||'home');
   }catch(e){if(turn===revision)main.innerHTML=heading('Could not open workspace','Your data has not been changed.')+`<div class="panel"><div class="panel-body"><p class="error" role="alert">${esc(e.message)}</p><div class="toolbar"><button id="retryPage">Try again</button><a class="button secondary" href="#connection">Check connection</a></div></div></div>`;document.querySelector('#retryPage')?.addEventListener('click',render)}
 }
 
