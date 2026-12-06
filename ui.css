@@ -186,3 +186,7 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .tpl-locked{margin-top:12px;padding:10px 12px;border-radius:var(--r);background:#f4f7fa;border:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.45}
 .scanner-checkbox{display:flex;align-items:center;gap:9px;margin-top:10px;font-size:13.5px}
 .scanner-checkbox input{width:17px;height:17px;min-height:0;padding:0;accent-color:var(--navy);flex:none}
+.tpl-word-steps{margin:0 0 12px;padding-left:18px;color:var(--ink);font-size:13px;line-height:1.55}
+.tpl-word .toolbar,.tpl-word-inline .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.tpl-word-note{margin-top:10px;font-size:12px}
+.tpl-word-inline .panel{border:0;box-shadow:none;border-bottom:1px solid var(--line);border-radius:0!important;margin:0;background:#f7fafc}

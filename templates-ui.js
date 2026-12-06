@@ -60,6 +60,31 @@ async function list(main, h) {
   };
 }
 
+function wordPanel(t) {
+  return `<section class="panel tpl-word"><div class="panel-title"><h2>Edit in Word</h2></div><div class="panel-body">
+    <ol class="tpl-word-steps"><li>Download the Word file and open it in Word.</li><li>Change the institute name, title, colour, logo, writing lines, instructions or footer.</li><li>Save it and upload it here. The preview updates by itself.</li></ol>
+    <div class="toolbar"><button type="button" class="secondary" id="tplWordGet">Download Word file</button>
+    <label class="button wf-file">Upload edited Word file<input type="file" id="tplWordPut" accept=".docx" hidden></label></div>
+    <p class="subtle tpl-word-note">The sheet itself (corner squares and bubbles) is locked in the page header, so it cannot shift. Edit only the text boxes and the logo.</p>
+    <div id="tplWordResult" class="wf-note" hidden></div></div></section>`;
+}
+
+function bindWord(t, h, reload) {
+  const $ = s => document.querySelector(s);
+  $('#tplWordGet').onclick = () => h.download(`/api/v1/sheet-templates/${t.id}/sheet.docx`, fileName(t.name).replace(/\.pdf$/, '.docx'));
+  $('#tplWordPut').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const box = $('#tplWordResult'); box.hidden = false; box.className = 'wf-note'; box.textContent = 'Reading the Word file and checking the sheet…';
+    try {
+      const form = new FormData(); form.append('file', file);
+      const r = await h.api(`/api/v1/sheet-templates/${t.id}/word`, {method: 'POST', body: form});
+      const names = {institute: 'institute name', title: 'title', fields: 'writing lines', instructions: 'instructions', footer: 'footer', header_color: 'colour', institute_size: 'text size', header_align: 'alignment', show_logo: 'logo on/off', logo: 'logo'};
+      h.toast(r.changed.length ? 'Updated from Word: ' + r.changed.map(k => names[k] || k).join(', ') : 'No changes found in the Word file');
+      reload();
+    } catch (err) { box.className = 'wf-note error'; box.textContent = err.message; }
+  };
+}
+
 function fileName(name) {
   return (String(name || 'OMR template').replace(/[<>:"\\/|?*\x00-\x1f]+/g, ' ').trim() || 'OMR template') + '.pdf';
 }
@@ -77,6 +102,7 @@ async function detail(main, id, h) {
     h.heading(h.esc(t.name), h.esc(spec(t)) + ` · revision ${t.revision}`, `<div class="toolbar"><a class="button secondary" href="#templates/${t.id}/edit">Edit</a><button class="secondary" id="tplPdf">Blank PDF ↓</button><a class="button" href="#new/t/${t.id}">Use in a new test</a></div>`) +
     `<div class="tpl-layout"><section class="panel tpl-preview-panel"><div class="panel-title"><h2>Sheet preview</h2></div><div class="panel-body"><div class="tpl-preview" id="tplPreview" aria-busy="true"></div></div></section>
     <div class="tpl-side">
+      ${wordPanel(t)}
       <section class="panel"><div class="panel-title"><h2>Paper</h2>${t.is_default ? '<em class="tpl-tag">Default</em>' : ''}</div><div class="panel-body"><dl class="tpl-spec"><div><dt>Questions</dt><dd>${t.questions}</dd></div><div><dt>Options</dt><dd>${t.options === 5 ? '1–5' : '1–4'}</dd></div><div><dt>Roll digits</dt><dd>${t.roll_digits}</dd></div><div><dt>Set codes</dt><dd>${t.sets_enabled ? 'A–D' : 'None'}</dd></div><div><dt>Used by</dt><dd>${t.used_by} test${t.used_by === 1 ? '' : 's'}</dd></div><div><dt>Logo</dt><dd>${t.has_logo ? 'Custom' : 'Bhaskar logo'}</dd></div></dl></div></section>
       <section class="panel"><div class="panel-title"><h2>Header</h2></div><div class="panel-body"><dl class="tpl-spec tpl-spec-wide"><div><dt>Institute</dt><dd>${h.esc(d.institute)}</dd></div><div><dt>Title</dt><dd>${h.esc(d.title)}</dd></div><div><dt>Writing lines</dt><dd>${h.esc(d.fields.join(' · ') || '—')}</dd></div><div><dt>Instructions</dt><dd>${d.instructions.map(h.esc).join('<br>') || '—'}</dd></div></dl></div></section>
       <section class="panel"><div class="panel-title"><h2>Reading check</h2>${checkBadge(t, h)}</div><div class="panel-body">${c.cases ? `<ul class="tpl-checks">${c.cases.map(x => `<li data-ok="${x.passed}">${x.passed ? '✓' : '✕'} ${h.esc(x.case)}${x.problems.length ? ' · ' + h.esc(x.problems.join(', ')) : ''}</li>`).join('')}</ul><p class="subtle">Print one copy and scan it below before using it with students.</p>` : '<p class="subtle">This template is checked the next time it is saved.</p>'}
@@ -88,6 +114,7 @@ async function detail(main, id, h) {
     const url = URL.createObjectURL(blob); box.removeAttribute('aria-busy');
     box.innerHTML = `<img src="${url}" alt="Preview of the ${h.esc(t.name)} answer sheet">`;
   }).catch(e => h.toast(e.message, true));
+  bindWord(t, h, () => detail(main, id, h));
   document.querySelector('#tplPdf').onclick = () => h.download(`/api/v1/sheet-templates/${t.id}/sheet.pdf`, fileName(t.name));
   document.querySelector('#tplScan').onsubmit = e => {
     e.preventDefault(); h.busy(e.currentTarget, async () => {
@@ -109,7 +136,7 @@ async function editor(main, id, fromId, h) {
   const locked = !!id && t.used_by > 0, d = t.design;
   const sel = (name, values, current, label) => `<div class="field"><label for="${name}">${label}</label><select id="${name}" name="${name}" ${locked ? 'disabled' : ''}>${values.map(([v, l]) => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
   main.innerHTML = `<a href="${id ? '#templates/' + id : '#templates'}" class="breadcrumb">${id ? h.esc(t.name) : 'OMR templates'}</a>` + h.heading(id ? 'Edit template' : 'New template', '') +
-    `<div class="tpl-layout"><form id="tplForm" class="panel" novalidate>
+    `<div class="tpl-layout"><form id="tplForm" class="panel" novalidate>${id ? `<div class="tpl-word-inline">${wordPanel(t)}</div>` : ''}
       <section class="panel-body form-section"><h2>Template</h2>${h.field('Template name', 'tplName', 'text', t.name, 'required minlength="2" maxlength="80" placeholder="e.g. Weekly test · 60 questions"')}</section>
       <section class="panel-body form-section"><h2>Paper</h2>${locked ? `<p class="hint">${t.used_by} test${t.used_by > 1 ? 's use' : ' uses'} this template, so its questions, options, roll digits and set codes are fixed. Printed sheets must keep matching. Use “Copy to change paper” to make a new template with different paper settings.</p>` : ''}
         <div class="form-grid">${h.field('Printed questions', 'tplQuestions', 'number', t.questions, `required min="10" max="120" step="1" ${locked ? 'disabled' : ''}`)}${sel('tplOptions', [[5, '5 options'], [4, '4 options']], t.options, 'Options per question')}${sel('tplRoll', [[4, '4 digits'], [5, '5 digits'], [6, '6 digits']], t.roll_digits, 'Roll number digits')}</div>
@@ -142,6 +169,7 @@ async function editor(main, id, fromId, h) {
     </form>
     <section class="panel tpl-preview-panel"><div class="panel-title"><h2>Live preview</h2><span class="subtle" id="tplPreviewState"></span></div><div class="panel-body"><div class="tpl-preview" id="tplPreview"></div></div></section></div>`;
   const form = document.querySelector('#tplForm'), $ = s => document.querySelector(s);
+  if (id) bindWord(t, h, () => editor(main, id, null, h));
   const body = () => ({name: $('#tplName').value.trim(), questions: Number($('#tplQuestions').value), options: Number($('#tplOptions').value),
     roll_digits: Number($('#tplRoll').value), sets_enabled: $('#tplSets').checked,
     design: {institute: $('#tplInstitute').value.trim(), title: $('#tplTitle').value.trim(),
