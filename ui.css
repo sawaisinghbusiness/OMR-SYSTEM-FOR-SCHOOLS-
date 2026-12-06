@@ -6,7 +6,7 @@
   --focus:0 0 0 3px rgba(11,122,150,.28);
   --shadow-sm:0 1px 2px rgba(16,24,40,.06);--shadow-md:0 1px 3px rgba(16,24,40,.08),0 4px 12px -4px rgba(16,24,40,.08);
 }
-html,body{overflow-x:hidden}
+html,body{overflow-x:clip}
 body{background:var(--canvas);color:var(--ink);font-family:"Segoe UI Variable Text","Segoe UI",Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 h1{font-size:24px;font-weight:650;letter-spacing:-.02em}
@@ -178,3 +178,11 @@ button.danger:hover{background:#9c2a28;filter:none}
 @media(max-width:1100px){.tpl-layout{grid-template-columns:1fr!important}.tpl-preview-panel{position:static}}
 .tpl-preview img{max-width:none!important}
 body:has(.ed-footer) #notice{bottom:74px!important}
+.tpl-grid3{grid-template-columns:1fr 1fr 1.4fr!important;margin-top:14px}
+.tpl-colors{display:flex;align-items:center;gap:6px;height:36px}
+.tpl-swatch{width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line-strong)}
+.tpl-swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent)}
+.tpl-colors input[type=color]{width:34px;height:28px;min-height:0;padding:2px;border-radius:var(--r-sm);cursor:pointer}
+.tpl-locked{margin-top:12px;padding:10px 12px;border-radius:var(--r);background:#f4f7fa;border:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.45}
+.scanner-checkbox{display:flex;align-items:center;gap:9px;margin-top:10px;font-size:13.5px}
+.scanner-checkbox input{width:17px;height:17px;min-height:0;padding:0;accent-color:var(--navy);flex:none}

@@ -66,6 +66,8 @@ function animateNavigation(route){
 async function render(){
   if(config.desktop){try{const ctx=await desktopContext();token=ctx.token;config.apiUrl=ctx.apiUrl;sessionStorage.removeItem('omr-api')}catch(e){main.innerHTML='<div class=empty><h1>Opening your local workspace…</h1><p>'+esc(e.message)+'</p></div>';return}}
   const turn=++revision;if(keyPreviewUrl){URL.revokeObjectURL(keyPreviewUrl);keyPreviewUrl=null}clearInterval(poll);poll=null;
+  {const [r,a,b]=location.hash.slice(1).split('/');
+   if(r==='new'){location.replace('#edit/new'+(a==='kv'?':KV-100-AD-8R-1':a==='printed'?':BHASKAR-PRINTED-1':a==='t'&&b?':tpl-'+b:''));return}}
   const [route='home',id='',tab='setup']=location.hash.slice(1).split('/');
   if(route!=='evaluate')stopEvaluation();
   document.querySelector('#pageTitle').textContent=PAGE_TITLES[route]||'';document.querySelectorAll('.wf-modal').forEach(d=>d.close());

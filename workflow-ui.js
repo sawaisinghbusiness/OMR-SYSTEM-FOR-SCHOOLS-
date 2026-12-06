@@ -124,7 +124,7 @@ export async function editorScreen(main, id, h) {
   const draft = test ? {
     name: test.name, date: test.date, test_code: test.test_code, questions: test.questions,
     blank: test.blank_penalty || 0, fifth: test.fifth_policy, format: formats.findIndex(f => f.id === test.template_id && (!f.template || f.template === test.sheet_template_id)),
-  } : { name: '', date: today(), test_code: '01', questions: 100, blank: 0, fifth: wanted === 'BHASKAR-PRINTED-1' ? 'unattempted' : 'answer', format: Math.max(0, formats.findIndex(f => f.id === wanted)) };
+  } : { name: '', date: today(), test_code: '01', questions: 100, blank: 0, fifth: wanted === 'BHASKAR-PRINTED-1' ? 'unattempted' : 'answer', format: Math.max(0, formats.findIndex(f => wanted?.startsWith('tpl-') ? f.template === wanted.slice(4) : f.id === wanted)) };
   if (draft.format < 0) draft.format = 0;
   const fmt = () => formats[draft.format] || formats[0];
   const fake = () => test || { options: fmt().options, template_id: fmt().id, sets_enabled: !!fmt().sets, letters: !!fmt().letters };

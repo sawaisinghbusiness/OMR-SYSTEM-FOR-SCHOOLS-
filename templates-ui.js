@@ -117,12 +117,25 @@ async function editor(main, id, fromId, h) {
       <section class="panel-body form-section"><h2>Header</h2>
         ${h.field('Institute name', 'tplInstitute', 'text', d.institute, 'required maxlength="60" placeholder="भास्कर क्लासेज, बाड़मेर"')}
         ${h.field('Sheet title', 'tplTitle', 'text', d.title, 'required maxlength="40"')}
+        <div class="form-grid tpl-grid3">
+          <div class="field"><label for="tplSize">Institute text size</label><select id="tplSize">${[['large', 'Large'], ['medium', 'Medium'], ['small', 'Small']].map(([v, l]) => `<option value="${v}" ${(d.institute_size || 'large') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field"><label for="tplAlign">Alignment</label><select id="tplAlign"><option value="center" ${d.header_align !== 'left' ? 'selected' : ''}>Centre</option><option value="left" ${d.header_align === 'left' ? 'selected' : ''}>Left</option></select></div>
+          <div class="field"><label for="tplColor">Header colour</label><div class="tpl-colors" id="tplColors">${['#000000', '#1b2a6b', '#0b5394', '#7a1f1f', '#1d5e3a'].map(c => `<button type="button" class="tpl-swatch" data-color="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${(d.header_color || '#000000').toLowerCase() === c}"></button>`).join('')}<input type="color" id="tplColor" value="${h.esc(d.header_color || '#000000')}" aria-label="Custom colour"></div></div>
+        </div>
+        <label class="scanner-checkbox"><input type="checkbox" id="tplShowLogo" ${d.show_logo !== false ? 'checked' : ''}>Print the logo at the top left</label>
         <fieldset class="tpl-fieldset"><legend>Writing lines on the sheet</legend><div class="form-grid">${[0, 1, 2, 3].map(i => h.field('Line ' + (i + 1), 'tplField' + i, 'text', d.fields[i] || '', 'maxlength="24"')).join('')}</div><small class="subtle">With four lines, lines 2 and 3 share one row. Leave a line blank to drop it.</small></fieldset>
-        ${[0, 1].map(i => h.field('Instruction ' + (i + 1), 'tplInstruction' + i, 'text', d.instructions[i] || '', 'maxlength="70"')).join('')}
-        ${h.field('Footer line (address, phone)', 'tplFooter', 'text', d.footer || '', 'maxlength="110" placeholder="e.g. भास्कर क्लासेज, विष्णु कॉलोनी, बाड़मेर · Contact 89492 87751"')}</section>
+        ${[0, 1, 2].map(i => h.field('Instruction ' + (i + 1), 'tplInstruction' + i, 'text', d.instructions[i] || '', 'maxlength="70"')).join('')}</section>
+      <section class="panel-body form-section"><h2>Labels printed on the sheet</h2>
+        <div class="form-grid">${h.field('Roll number label', 'tplRollLabel', 'text', d.roll_label || 'ROLL NO.', 'required maxlength="14"')}${h.field('Test number label', 'tplCodeLabel', 'text', d.code_label || 'T.NO.', 'required maxlength="8"')}
+        ${h.field('Set code label', 'tplSetLabel', 'text', d.set_label || 'SET CODE (fill one)', 'required maxlength="24"')}${h.field('Signature label', 'tplSignLabel', 'text', d.signature_label || 'Signature', 'required maxlength="16"')}</div></section>
+      <section class="panel-body form-section"><h2>Bottom of the sheet</h2>
+        ${h.field('Footer line (address, phone)', 'tplFooter', 'text', d.footer || '', 'maxlength="110" placeholder="e.g. भास्कर क्लासेज, विष्णु कॉलोनी, बाड़मेर · Contact 89492 87751"')}
+        <label class="scanner-checkbox"><input type="checkbox" id="tplTestLine" ${d.show_test_line !== false ? 'checked' : ''}>Print the test name and details above the answers</label>
+        <label class="scanner-checkbox"><input type="checkbox" id="tplPrintNote" ${d.show_print_note !== false ? 'checked' : ''}>Print the “print at 100%” note at the bottom</label></section>
       <section class="panel-body form-section"><h2>Bubbles</h2>
         <div class="form-grid"><div class="field"><label for="tplLabels">Option labels printed in bubbles</label><select id="tplLabels"><option value="numbers" ${d.option_labels !== 'letters' ? 'selected' : ''}>Numbers: 1 2 3 4 5</option><option value="letters" ${d.option_labels === 'letters' ? 'selected' : ''}>Letters: A B C D E</option></select></div></div>
-        <label class="scanner-checkbox"><input type="checkbox" id="tplBoxes" ${d.write_boxes !== false ? 'checked' : ''}>Boxes above Roll No. and T.NO. bubbles for writing the digits</label></section>
+        <label class="scanner-checkbox"><input type="checkbox" id="tplBoxes" ${d.write_boxes !== false ? 'checked' : ''}>Boxes above Roll No. and T.NO. bubbles for writing the digits</label>
+        <p class="tpl-locked">${'Fixed so every sheet reads correctly: the four corner squares, the small code strip at the top, and the position and size of every bubble. Everything else on this page can be changed.'}</p></section>
       <section class="panel-body form-section"><h2>Logo</h2><p class="subtle">PNG or JPEG, up to 1 MB. It is printed in the top-left box; the Bhaskar logo is used when none is added.</p>
         <div class="toolbar"><input type="file" id="tplLogo" accept=".png,.jpg,.jpeg" aria-label="Logo image">${t.has_logo && id ? '<button type="button" class="quiet" id="tplLogoRemove">Use Bhaskar logo</button>' : ''}</div></section>
       <div class="panel-body tpl-actions"><span id="tplStatus" class="subtle" role="status"></span>${id ? `<button type="button" class="secondary" id="tplSaveNew">${locked ? 'Copy to change paper' : 'Save as new template'}</button>` : ''}<button type="submit">${id ? 'Save changes' : 'Create template'}</button></div>
@@ -133,8 +146,12 @@ async function editor(main, id, fromId, h) {
     roll_digits: Number($('#tplRoll').value), sets_enabled: $('#tplSets').checked,
     design: {institute: $('#tplInstitute').value.trim(), title: $('#tplTitle').value.trim(),
       fields: [0, 1, 2, 3].map(i => $('#tplField' + i).value.trim()).filter(Boolean),
-      instructions: [0, 1].map(i => $('#tplInstruction' + i).value.trim()).filter(Boolean),
-      option_labels: $('#tplLabels').value, write_boxes: $('#tplBoxes').checked, footer: $('#tplFooter').value.trim()}});
+      instructions: [0, 1, 2].map(i => $('#tplInstruction' + i).value.trim()).filter(Boolean),
+      option_labels: $('#tplLabels').value, write_boxes: $('#tplBoxes').checked, footer: $('#tplFooter').value.trim(),
+      show_logo: $('#tplShowLogo').checked, header_align: $('#tplAlign').value, header_color: $('#tplColor').value, institute_size: $('#tplSize').value,
+      roll_label: $('#tplRollLabel').value.trim() || 'ROLL NO.', code_label: $('#tplCodeLabel').value.trim() || 'T.NO.',
+      set_label: $('#tplSetLabel').value.trim() || 'SET CODE (fill one)', signature_label: $('#tplSignLabel').value.trim() || 'Signature',
+      show_test_line: $('#tplTestLine').checked, show_print_note: $('#tplPrintNote').checked}});
   let timer = null, previewUrl = null, seq = 0;
   async function refresh() {
     if (!form.isConnected) return;
@@ -155,6 +172,9 @@ async function editor(main, id, fromId, h) {
     } catch (e) { if (mine === seq) state.textContent = e.message; }
   }
   const queue = () => { ++seq; clearTimeout(timer); timer = setTimeout(refresh, 350); };
+  $('#tplColors').addEventListener('click', e => { const b = e.target.closest('[data-color]'); if (!b) return; $('#tplColor').value = b.dataset.color; markSwatch(); queue(); });
+  const markSwatch = () => form.querySelectorAll('.tpl-swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === $('#tplColor').value.toLowerCase())));
+  $('#tplColor').addEventListener('input', markSwatch);
   form.addEventListener('input', queue); form.addEventListener('change', queue);
   refresh();
   const showCheck = e => {
