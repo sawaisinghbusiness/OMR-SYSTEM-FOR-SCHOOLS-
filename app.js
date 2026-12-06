@@ -1,7 +1,15 @@
 import {mountScanner,stopScanner} from './scanner-ui.js';
 import {desktopContext,activationScreen,workspaceScreen,mountFolderIntake} from './desktop-ui.js';
 import {templateScreens,templateOptions} from './templates-ui.js';
-import {homeScreen,editorScreen,evaluateScreen,reportsScreen,stopEvaluation} from './workflow-ui.js';
+import {homeScreen,editorScreen,evaluateScreen,reportsScreen,stopEvaluation,testsScreen} from './workflow-ui.js';
+import {svg} from './icons.js';
+const NAV_ICONS={home:'home',edit:'edit',evaluate:'evaluate',reports:'reports',students:'students',templates:'sheets',connection:'workspace'};
+const PAGE_TITLES={home:'Home',edit:'Tests',tests:'Tests',test:'Tests',new:'Tests',evaluate:'Evaluate',reports:'Reports',students:'Students',templates:'OMR sheets',connection:'Workspace',scanner:'Scanner'};
+document.querySelectorAll('[data-nav]').forEach(a=>{a.querySelector('.nav-ico').innerHTML=svg(NAV_ICONS[a.dataset.nav]||'file')});
+{const toggle=document.querySelector('#navToggle');
+ const apply=c=>{document.body.classList.toggle('nav-collapsed',c);toggle.innerHTML=svg(c?'expand':'collapse');toggle.setAttribute('aria-expanded',String(!c));toggle.setAttribute('aria-label',c?'Show menu':'Collapse menu')};
+ let collapsed=false;try{collapsed=localStorage.getItem('omr-nav')==='collapsed'}catch{}
+ apply(collapsed);toggle.onclick=()=>{collapsed=!collapsed;apply(collapsed);try{localStorage.setItem('omr-nav',collapsed?'collapsed':'open')}catch{}}}
 const config={...window.OMR_CONFIG};
 config.apiUrl=sessionStorage.getItem('omr-api')||config.apiUrl;
 let keyPreviewUrl=null,uploadsInFlight=false;
@@ -50,9 +58,9 @@ function animateNavigation(route){
   pageMotion?.cancel();
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   pageMotion=main.animate([
-    {opacity:.78,transform:'translateY('+(returning?-5:7)+'px)'},
+    {opacity:0,transform:'translateY('+(returning?-4:6)+'px)'},
     {opacity:1,transform:'translateY(0)'}
-  ],{duration:190,easing:'cubic-bezier(.2,.7,.2,1)'});
+  ],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
 }
 
 async function render(){
@@ -60,6 +68,7 @@ async function render(){
   const turn=++revision;if(keyPreviewUrl){URL.revokeObjectURL(keyPreviewUrl);keyPreviewUrl=null}clearInterval(poll);poll=null;
   const [route='home',id='',tab='setup']=location.hash.slice(1).split('/');
   if(route!=='evaluate')stopEvaluation();
+  document.querySelector('#pageTitle').textContent=PAGE_TITLES[route]||'';document.querySelectorAll('.wf-modal').forEach(d=>d.close());
   document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===(route==='test'||route==='new'||route==='tests'?'edit':route)));
   document.querySelector('#signOut').hidden=!token&&!window.OMR_GET_TOKEN;
   if(config.desktop){const st=await api('/desktop/status');document.querySelector('#signOut').hidden=true;if(!st.active){activationScreen(main,st,{api,esc,render,toast});return}}
@@ -78,7 +87,7 @@ async function render(){
     else if(route==='templates')await templateScreens(main,location.hash.slice(1).split('/'),{api,esc,heading,field,toast,busy,download,state,render,current:()=>turn===revision});
     else if(route==='new')await newTest(turn);
     else if(route==='test'&&id)await testPage(id,tab,turn);
-    else if(route==='tests')await tests(turn);
+    else if(route==='tests')await testsScreen(main,wf);
     else await homeScreen(main,wf);
     if(turn===revision)animateNavigation(location.hash.slice(1)||'home');
   }catch(e){if(turn===revision)main.innerHTML=heading('Could not open workspace','Your data has not been changed.')+`<div class="panel"><div class="panel-body"><p class="error" role="alert">${esc(e.message)}</p><div class="toolbar"><button id="retryPage">Try again</button><a class="button secondary" href="#connection">Check connection</a></div></div></div>`;document.querySelector('#retryPage')?.addEventListener('click',render)}
@@ -468,7 +477,7 @@ async function reportsPage(turn){const list=await api('/api/v1/tests');if(turn!=
 document.querySelector('#closeSheet').onclick=()=>dialog.close();
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&dialog.open){event.preventDefault();dialog.close()}});
 dialog.addEventListener('close',()=>{if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl=null}});
-document.querySelector('#signOut').onclick=async()=>{await stopScanner();token='';sessionStorage.removeItem('omr-session');location.hash='tests';render()};
+document.querySelector('#signOut').onclick=async()=>{await stopScanner();token='';sessionStorage.removeItem('omr-session');location.hash='home';render()};
 addEventListener('beforeunload',event=>{if(uploadsInFlight){event.preventDefault();event.returnValue=''}});
 addEventListener('hashchange',render);render();
 

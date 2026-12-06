@@ -1,24 +1,10 @@
 // Operator workflow: Home → Test (key + marks) → Evaluate a folder → Reports.
 // Plain DOM, no framework; every API call goes through the shared `api` helper.
 
-const ICONS = {
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
-  scan: '<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M4 12h16"/>',
-  report: '<path d="M7 3h7l5 5v12a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
-  students: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 3-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 14.2c2.3.2 4 1.8 4.6 4.6"/>',
-  sheet: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><circle cx="9" cy="9" r="1.2"/><circle cx="13" cy="9" r="1.2"/><circle cx="9" cy="13" r="1.2"/><circle cx="13" cy="13" r="1.2"/><path d="M9 17h6"/>',
-  folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>',
-  play: '<path d="M8 5l11 7-11 7V5z"/>',
-  check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
-  alert: '<path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4M12 17h.01"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  zoomIn: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3M11 8v6M8 11h6"/>',
-  zoomOut: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3M8 11h6"/>',
-};
-export const icon = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+import { svg } from './icons.js';
+const ICON_NAMES = { plus: 'plus', edit: 'edit', scan: 'evaluate', report: 'reports', students: 'students', sheet: 'sheets', folder: 'folder', play: 'play',
+  check: 'check', alert: 'alert', x: 'x', download: 'download', arrow: 'arrow', zoomIn: 'zoomIn', zoomOut: 'zoomOut', newTest: 'newTest', key: 'key', trash: 'trash', copy: 'copy', save: 'save', upload: 'upload' };
+export const icon = (name, cls = '') => svg(ICON_NAMES[name] || name, cls);
 
 const FORMATS = [
   { id: 'BHASKAR-PRINTED-1', label: 'Bhaskar printed sheet — 100 questions, options 1–5', questions: 100, options: 5, roll: 5 },
@@ -27,12 +13,12 @@ const FORMATS = [
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const niceDate = v => v ? v.split('-').reverse().join('/') : '';
 const num = v => v === '' || v == null ? '' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-const letters = t => t?.template_id === 'KV-100-AD-8R-1';
-const showAnswer = (t, v) => v == null ? '' : letters(t) ? ('ABCD'[v - 1] || v) : String(v);
+const letters = t => t?.template_id === 'KV-100-AD-8R-1' || t?.letters === true || t?.sheet_design?.design?.option_labels === 'letters';
+const showAnswer = (t, v) => v == null ? '' : letters(t) ? ('ABCDE'[v - 1] || v) : String(v);
 const parseAnswer = (t, text) => {
   const v = String(text || '').trim().toUpperCase();
   if (!v) return null;
-  if (letters(t) && 'ABCD'.includes(v) && v.length === 1) return 'ABCD'.indexOf(v) + 1;
+  if (letters(t) && v.length === 1 && 'ABCDE'.slice(0, t.options || 5).includes(v)) return 'ABCDE'.indexOf(v) + 1;
   const n = Number(v);
   return Number.isInteger(n) && n >= 1 && n <= (t.options || 5) ? n : undefined;
 };
@@ -78,12 +64,12 @@ export async function homeScreen(main, h) {
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const flow = [
-    { href: '#edit/new', icon: 'plus', tone: 'blue', step: '01', title: 'New test', text: 'Name, answer key and marks. Read the key straight from a filled OMR.' },
+    { href: '#edit/new', icon: 'newTest', tone: 'blue', step: '01', title: 'New test', text: 'Name, answer key and marks. Read the key straight from a filled OMR.' },
     { href: '#evaluate', icon: 'scan', tone: 'teal', step: '02', title: 'Evaluate sheets', text: 'Pick the scan folder. Every sheet is read and checked one by one.' },
     { href: '#reports', icon: 'report', tone: 'coral', step: '03', title: 'Reports', text: 'Mark list, subject-wise and right/wrong counts with names and rank.' },
   ];
   const more = [
-    { href: '#edit', icon: 'edit', tone: 'pink', title: 'Edit a test', text: 'Change key, marks, subjects or cancel questions' },
+    { href: '#tests', icon: 'edit', tone: 'pink', title: 'All tests', text: 'Open, edit or delete a saved test' },
     { href: '#students', icon: 'students', tone: 'blue', title: 'Students', text: 'Roll numbers and names for reports' },
     { href: '#templates', icon: 'sheet', tone: 'teal', title: 'OMR sheets', text: 'Print or download blank answer sheets' },
   ];
@@ -98,7 +84,7 @@ export async function homeScreen(main, h) {
   <nav class="wf-more" aria-label="More">${more.map(f => `
     <a class="wf-mini tone-${f.tone}" href="${f.href}"><span class="wf-tile-icon">${icon(f.icon)}</span><span><strong>${f.title}</strong><small>${f.text}</small></span></a>`).join('')}
   </nav>
-  <section class="wf-card"><div class="wf-card-head"><h2>Recent tests</h2><a href="#edit/new">${icon('plus')} New test</a></div>
+  <section class="wf-card"><div class="wf-card-head"><h2>Recent tests</h2><a href="#edit/new">New test ${icon('arrow')}</a></div>
     ${tests.length ? `<div class="wf-recent">${tests.slice(0, 6).map(t => `
       <div class="wf-recent-row"><div><strong>${h.esc(t.name)}</strong><small>${niceDate(t.date)} · ${t.questions} questions · ${t.sheets || 0} sheets${t.review ? ` · <em>${t.review} need correction</em>` : ''}</small></div>
       <div class="wf-row-actions"><a class="button secondary" href="#edit/${t.id}">Edit</a><a class="button secondary" href="#evaluate/${t.id}">Evaluate</a><a class="button" href="#reports/${t.id}">Report</a></div></div>`).join('')}</div>`
@@ -106,22 +92,42 @@ export async function homeScreen(main, h) {
   </section>`;
 }
 
+// ----------------------------------------------------------------- all tests
+export async function testsScreen(main, h) {
+  const tests = await h.api('/api/v1/tests');
+  if (!h.current()) return;
+  main.innerHTML = `<div id="tsPage">
+  <div class="wf-head"><div><p class="wf-eyebrow">Tests</p><h1>All tests</h1></div><div class="wf-head-actions"><a class="button" href="#edit/new">New test</a></div></div>
+  ${tests.length ? `<section class="wf-card wf-flush"><div class="wf-table-scroll"><table class="wf-table wf-tests"><thead><tr><th>Test</th><th>Date</th><th class="n">Questions</th><th class="n">Sheets</th><th>Status</th><th></th></tr></thead><tbody>
+    ${tests.map(t => `<tr><td><a class="wf-strong-link" href="#edit/${t.id}">${h.esc(t.name)}</a></td><td>${niceDate(t.date)}</td><td class="n">${t.questions}</td><td class="n">${t.sheets || 0}</td>
+      <td>${!Object.keys(t.keys || {}).length ? '<span class="wf-chip warn">No answer key</span>' : t.review ? `<span class="wf-chip warn">${t.review} need correction</span>` : t.sheets ? '<span class="wf-chip ok">Evaluated</span>' : '<span class="wf-chip idle">Ready to evaluate</span>'}</td>
+      <td><div class="wf-row-actions end"><a class="button secondary" href="#edit/${t.id}">Edit</a><a class="button secondary" href="#evaluate/${t.id}">Evaluate</a><a class="button secondary" href="#reports/${t.id}">Report</a>
+      <button type="button" class="icon-btn danger-text" data-delete="${t.id}" aria-label="Delete ${h.esc(t.name)}" title="Delete">${icon('trash')}</button></div></td></tr>`).join('')}
+  </tbody></table></div></section>` : `<div class="wf-card wf-empty-big">${icon('newTest', 'big')}<h2>No tests yet</h2><p>Create a test with its answer key to start evaluating.</p><a class="button" href="#edit/new">New test</a></div>`}</div>`;
+  main.querySelector('#tsPage').onclick = async e => {
+    const b = e.target.closest('[data-delete]'); if (!b) return;
+    const t = tests.find(x => x.id === b.dataset.delete);
+    if (!await confirmBox('Delete this test?', `“${h.esc(t.name)}” and its ${t.sheets || 0} evaluated sheets will be removed from this computer. Scan folders are not touched.`, 'Delete test', true)) return;
+    try { await h.api(`/api/v1/tests/${t.id}/delete`, { method: 'POST' }); h.toast('Test deleted'); testsScreen(main, h); } catch (err) { h.toast(err.message, true); }
+  };
+}
+
 // --------------------------------------------------------------- test editor
 export async function editorScreen(main, id, h) {
   const [tests, templates] = await Promise.all([h.api('/api/v1/tests'), h.api('/api/v1/sheet-templates').catch(() => [])]);
   if (!h.current()) return;
-  if (!id && tests.length) { location.replace('#edit/' + tests[0].id); return; }
-  const isNew = !id || id === 'new';
+  const isNew = !id || id.startsWith('new');
+  const wanted = isNew && id?.includes(':') ? id.split(':')[1] : null;
   let test = isNew ? null : await h.api('/api/v1/tests/' + id);
   if (!h.current()) return;
-  const formats = [...FORMATS, ...templates.map(t => ({ id: 'BC-OMR-1', template: t.id, label: `Generated sheet “${t.name}” — ${t.questions} questions, ${t.options} options`, questions: t.questions, options: t.options, roll: t.roll_digits, sets: t.sets_enabled }))];
+  const formats = [...FORMATS, ...templates.map(t => ({ id: 'BC-OMR-1', template: t.id, label: `${t.name} — ${t.questions} questions, options ${t.design?.option_labels === 'letters' ? 'A–' + 'ABCDE'[t.options - 1] : '1–' + t.options}`, questions: t.questions, options: t.options, roll: t.roll_digits, sets: t.sets_enabled, letters: t.design?.option_labels === 'letters' }))];
   const draft = test ? {
     name: test.name, date: test.date, test_code: test.test_code, questions: test.questions,
     blank: test.blank_penalty || 0, fifth: test.fifth_policy, format: formats.findIndex(f => f.id === test.template_id && (!f.template || f.template === test.sheet_template_id)),
-  } : { name: '', date: today(), test_code: '01', questions: 100, blank: 0, fifth: 'answer', format: 0 };
+  } : { name: '', date: today(), test_code: '01', questions: 100, blank: 0, fifth: wanted === 'BHASKAR-PRINTED-1' ? 'unattempted' : 'answer', format: Math.max(0, formats.findIndex(f => f.id === wanted)) };
   if (draft.format < 0) draft.format = 0;
   const fmt = () => formats[draft.format] || formats[0];
-  const fake = () => test || { options: fmt().options, template_id: fmt().id, sets_enabled: !!fmt().sets };
+  const fake = () => test || { options: fmt().options, template_id: fmt().id, sets_enabled: !!fmt().sets, letters: !!fmt().letters };
   const defaults = { marks: test?.correct_marks ?? 2, negative: test?.negative_marks ?? 0 };
   let rules = Array.from({ length: draft.questions }, (_, q) => ({
     marks: test?.question_meta?.[q]?.marks ?? defaults.marks, negative: test?.question_meta?.[q]?.negative ?? defaults.negative,
@@ -133,56 +139,50 @@ export async function editorScreen(main, id, h) {
 
   main.innerHTML = `
   <div class="wf-head"><div><p class="wf-eyebrow">${isNew ? 'New test' : 'Edit test'}</p><h1 id="edTitle">${h.esc(test?.name || 'New test')}</h1></div>
-    <div class="wf-head-actions">
-      <label class="wf-picker">${icon('edit')}<select id="edPick" aria-label="Open another test"><option value="new">+ New test</option>${tests.map(t => `<option value="${t.id}" ${t.id === test?.id ? 'selected' : ''}>${h.esc(t.name)}</option>`).join('')}</select></label>
-    </div></div>
-  <div class="wf-editor">
-    <section class="wf-card wf-setup">
-      <div class="wf-grid2">
-        <div class="field wide"><label for="edName">Test name</label><input id="edName" maxlength="150" value="${h.esc(draft.name)}" placeholder="e.g. 1st Grade Hindi Test 05"></div>
+    <div class="wf-head-actions"><label class="wf-picker"><span class="sr-only">Open a test</span><select id="edPick"><option value="new">New test</option>${tests.length ? `<optgroup label="Saved tests">${tests.map(t => `<option value="${t.id}" ${t.id === test?.id ? 'selected' : ''}>${h.esc(t.name)}</option>`).join('')}</optgroup>` : ''}</select></label></div></div>
+  <div class="ed">
+    <section class="ed-section">
+      <header class="ed-section-head"><span class="ed-num">1</span><div><h2>Test details</h2><p>Name, date and the answer sheet the students fill.</p></div></header>
+      <div class="ed-grid">
+        <div class="field span2"><label for="edName">Test name</label><input id="edName" maxlength="150" value="${h.esc(draft.name)}" placeholder="e.g. 1st Grade Hindi Test 05"></div>
         <div class="field"><label for="edDate">Test date</label><input id="edDate" type="date" value="${draft.date}"></div>
         <div class="field"><label for="edCode">T.NO on sheet</label><input id="edCode" inputmode="numeric" maxlength="2" value="${h.esc(draft.test_code)}"></div>
-        <div class="field wide"><label for="edFormat">Answer sheet</label><select id="edFormat" ${test ? 'disabled' : ''}>${formats.map((f, i) => `<option value="${i}" ${i === draft.format ? 'selected' : ''}>${h.esc(f.label)}</option>`).join('')}</select>${test ? '<small>To use another sheet, choose “Save as new test”.</small>' : ''}</div>
-        <div class="field"><label for="edQuestions">Total questions</label><input id="edQuestions" type="number" min="1" max="${fmt().questions}" value="${draft.questions}"></div>
-        <div class="field"><label>Max. marks</label><output id="edMax" class="wf-output">0</output></div>
-      </div>
-      <div class="wf-rules">
-        <div class="field"><label for="edMarks">Marks per question</label><input id="edMarks" type="number" step="0.01" min="0" value="${defaults.marks}"></div>
-        <div class="field"><label for="edNeg">Wrong answer deducts</label><input id="edNeg" type="number" step="0.01" min="0" value="${defaults.negative}"></div>
-        <button type="button" class="secondary" id="edApplyAll">Apply to all questions</button>
-        <div class="field"><label for="edBlank">Blank answer deducts</label><input id="edBlank" type="number" step="0.01" min="0" value="${draft.blank}"></div>
-        <label class="wf-check"><input type="checkbox" id="edFifth" ${draft.fifth === 'unattempted' ? 'checked' : ''}> Last option means “not attempted”</label>
-      </div>
-      <div class="wf-actions-bar">
-        <button type="button" id="edSave">${icon('check')} Save test</button>
-        <button type="button" class="secondary" id="edSaveAs" ${isNew ? 'hidden' : ''}>Save as new test</button>
-        <button type="button" class="quiet danger-text" id="edDelete" ${isNew ? 'hidden' : ''}>Delete test</button>
-        <span id="edState" class="wf-muted" role="status"></span>
+        <div class="field span2"><label for="edFormat">Answer sheet</label><select id="edFormat" ${test ? 'disabled' : ''}>${formats.map((f, i) => `<option value="${i}" ${i === draft.format ? 'selected' : ''}>${h.esc(f.label)}</option>`).join('')}</select>${test ? '<small class="ed-help">Fixed after saving. Use “Save as new test” for another sheet.</small>' : ''}</div>
+        <div class="field"><label for="edQuestions">Questions</label><input id="edQuestions" type="number" min="1" max="${fmt().questions}" value="${draft.questions}"></div>
+        <div class="field"><label>Maximum marks</label><output id="edMax" class="ed-output">0</output></div>
       </div>
     </section>
-    <aside class="wf-side">
-      <section class="wf-card wf-keyread">
-        <h2>${icon('scan')} Read answer key</h2>
-        <p>Fill one OMR sheet with the correct answers, scan it and select it here. Check every answer afterwards.</p>
-        <label class="button secondary wf-file">Select key scan<input type="file" id="edKeyFile" accept=".jpg,.jpeg,.png,.pdf" hidden></label>
-        <div id="edKeyNote" class="wf-note" hidden></div>
-      </section>
-      <section class="wf-card">
-        <h2>Subjects</h2>
-        <p>Give question ranges a subject for the subject-wise report.</p>
-        <div id="edSubjects" class="wf-subjects"></div>
-        <button type="button" class="quiet" id="edAddSubject">${icon('plus')} Add subject</button>
-      </section>
-      <section class="wf-card">
-        <h2>Cancel questions</h2>
-        <p>Wrong or bad questions: everyone gets full marks.</p>
-        <div class="wf-inline"><input id="edCancel" placeholder="e.g. 12, 40-42"><button type="button" class="secondary" id="edCancelApply">Apply</button></div>
-      </section>
-    </aside>
-    <section class="wf-card wf-keygrid-card">
-      <div class="wf-card-head"><h2>Answer key</h2><div class="wf-set-tabs" id="edSets"></div><span class="wf-muted" id="edKeyCount"></span></div>
-      <div class="wf-keygrid-wrap"><table class="wf-keygrid"><thead><tr><th>Q</th><th>Answer</th><th>Subject</th><th>Marks</th><th>Wrong −</th><th>Cancel</th></tr></thead><tbody id="edRows"></tbody></table></div>
+    <section class="ed-section">
+      <header class="ed-section-head"><span class="ed-num">2</span><div><h2>Marking</h2><p>Applies to every question. Change single questions in the answer key below.</p></div></header>
+      <div class="ed-grid ed-marking">
+        <div class="field"><label for="edMarks">Correct answer</label><div class="ed-affix"><span>+</span><input id="edMarks" type="number" step="0.01" min="0" value="${defaults.marks}"></div></div>
+        <div class="field"><label for="edNeg">Wrong answer</label><div class="ed-affix"><span>−</span><input id="edNeg" type="number" step="0.01" min="0" value="${defaults.negative}"></div></div>
+        <div class="field"><label for="edBlank">Left blank</label><div class="ed-affix"><span>−</span><input id="edBlank" type="number" step="0.01" min="0" value="${draft.blank}"></div></div>
+        <div class="field ed-apply"><button type="button" class="secondary" id="edApplyAll">Apply to all questions</button></div>
+        <label class="wf-check span4"><input type="checkbox" id="edFifth" ${draft.fifth === 'unattempted' ? 'checked' : ''}> Last option on the sheet means “not attempted” (no marks, no deduction)</label>
+      </div>
     </section>
+    <section class="ed-section">
+      <header class="ed-section-head"><span class="ed-num">3</span><div><h2>Answer key</h2><p>Click the correct option for each question, or read it from a filled key sheet.</p></div><span class="ed-keystate" id="edKeyCount"></span></header>
+      <div class="ed-keyread">
+        <span class="ed-keyread-icon">${icon('key')}</span>
+        <div><strong>Read answer key from a scan</strong><span>Fill one OMR sheet with the correct answers, scan it and select the image or PDF.</span></div>
+        <label class="button secondary wf-file">${icon('upload')} Select key scan<input type="file" id="edKeyFile" accept=".jpg,.jpeg,.png,.pdf" hidden></label>
+      </div>
+      <div id="edKeyNote" class="wf-note" hidden></div>
+      <div class="ed-options">
+        <details class="ed-more"><summary>Subjects <small>optional · for subject-wise report</small></summary><div class="ed-more-body"><div id="edSubjects" class="wf-subjects"></div><button type="button" class="quiet" id="edAddSubject">${icon('plus')} Add subject</button></div></details>
+        <details class="ed-more"><summary>Cancel questions <small>optional · full marks to everyone</small></summary><div class="ed-more-body"><div class="wf-inline"><input id="edCancel" placeholder="e.g. 12, 40-42" aria-label="Questions to cancel"><button type="button" class="secondary" id="edCancelApply">Apply</button></div></div></details>
+      </div>
+      <div class="ed-keybar"><div class="wf-set-tabs" id="edSets"></div></div>
+      <div class="wf-keygrid-wrap"><table class="wf-keygrid"><thead><tr><th>Q</th><th>Correct option</th><th>Subject</th><th>Marks</th><th>Wrong −</th><th>Cancel</th></tr></thead><tbody id="edRows"></tbody></table></div>
+    </section>
+    <footer class="ed-footer">
+      <span id="edState" class="wf-muted" role="status"></span>
+      <button type="button" class="quiet danger-text" id="edDelete" ${isNew ? 'hidden' : ''}>${icon('trash')} Delete</button>
+      <button type="button" class="secondary" id="edSaveAs" ${isNew ? 'hidden' : ''}>${icon('copy')} Save as new test</button>
+      <button type="button" id="edSave">${icon('save')} Save test</button>
+    </footer>
   </div>`;
 
   const $ = s => main.querySelector(s);
@@ -243,7 +243,7 @@ export async function editorScreen(main, id, h) {
   };
   $('#edName').oninput = e => { $('#edTitle').textContent = e.target.value || 'New test'; markDirty(); };
   for (const sel of ['#edDate', '#edCode', '#edBlank', '#edFifth']) $(sel).onchange = markDirty;
-  $('#edFormat').onchange = e => { draft.format = Number(e.target.value); $('#edQuestions').max = fmt().questions; for (const k of Object.keys(keys)) delete keys[k]; set = 'A'; drawSets(); resize(Math.min(draft.questions, fmt().questions)); markDirty(); };
+  $('#edFormat').onchange = e => { draft.format = Number(e.target.value); main.querySelectorAll('.ed-options details').forEach(d => d.open = false); $('#edQuestions').max = fmt().questions; for (const k of Object.keys(keys)) delete keys[k]; set = 'A'; drawSets(); resize(Math.min(draft.questions, fmt().questions)); markDirty(); };
   $('#edQuestions').onchange = e => { resize(e.target.value); e.target.value = draft.questions; markDirty(); };
   $('#edApplyAll').onclick = () => { const m = Number($('#edMarks').value), n = Number($('#edNeg').value); if (!(m >= 0 && n >= 0)) return h.toast('Enter marks as numbers', true); rules.forEach(r => { r.marks = m; r.negative = n; }); drawRows(); markDirty(); };
   $('#edSets').onclick = e => { const b = e.target.closest('[data-set]'); if (!b) return; set = b.dataset.set; drawSets(); drawRows(); };
@@ -481,7 +481,7 @@ export async function evaluateScreen(main, id, h) {
               <label>T.NO<input name="test_code" inputmode="numeric" maxlength="2" value="${h.esc((s.test_code || '').replace(/\?/g, ''))}" class="${/T\.NO/.test(s.problems.join()) ? 'flag' : ''}"></label>
               ${t.sets_enabled ? `<label>Set<select name="set_code">${Object.keys(t.keys).map(k => `<option ${k === s.set_code ? 'selected' : ''}>${k}</option>`).join('')}</select></label>` : ''}
             </div>
-            <p class="wf-muted small">Type ${letters(t) ? 'A–D' : '1–' + t.options}; leave empty for no answer. Highlighted answers need a look.</p>
+            <p class="wf-muted small">Type ${letters(t) ? 'A–' + 'ABCDE'[t.options - 1] : '1–' + t.options}; leave empty for no answer. Highlighted answers need a look.</p>
             <div class="wf-fix-answers">${Array.from({ length: q }, (_, i) => `<label class="${flaggedQ.has(i + 1) ? 'flag' : ''}"><span>${i + 1}</span><input data-q="${i}" maxlength="1" value="${showAnswer(t, s.answers[i])}"></label>`).join('')}</div>
             <p class="wf-error" role="alert"></p>
           </form>

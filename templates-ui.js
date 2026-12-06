@@ -5,12 +5,12 @@
 const PRINTED = {
   kv: {name: 'KV printed science sheet', spec: '100 questions · A–D · 8-digit roll · CLASS and SECTION',
     use: 'Evaluates student scans', detail: 'Use this template with your existing KV sheets.',
-    action: '<a class="button" href="#new/kv">Create a KV test</a>'},
+    action: '<a class="button" href="#edit/new:KV-100-AD-8R-1">Create a KV test</a>'},
   legacy: {name: 'Printed Bhaskar sheet', spec: '100 questions · 1–5 · 5-digit roll · round markers',
     use: 'Evaluates student scans', detail: 'The existing printed Bhaskar answer sheet. Its bubble positions were measured from real scans, so it cannot be edited here. Option 5 is usually set to mean “not attempted”.',
-    action: '<a class="button" href="#new/printed">Create a test with this sheet</a>'},
+    action: '<a class="button" href="#edit/new:BHASKAR-PRINTED-1">Create a test with this sheet</a>'},
 };
-const blankDesign = {institute: '', title: 'ANSWER SHEET', fields: ['STUDENT NAME', 'TEST DATE', 'BATCH', 'SUBJECT'], instructions: ['Fill one circle completely with black/blue pen.', 'Do not fold, crop markers or make stray marks.']};
+const blankDesign = {institute: '', title: 'ANSWER SHEET', fields: ['STUDENT NAME', 'TEST DATE', 'BATCH', 'SUBJECT'], instructions: ['Fill one circle completely with black/blue pen.', 'Do not fold, crop markers or make stray marks.'], option_labels: 'numbers', write_boxes: true, footer: ''};
 const spec = t => `${t.questions} questions · ${t.options} options · ${t.roll_digits}-digit roll · ${t.sets_enabled ? 'set codes A–D' : 'no set codes'}`;
 
 export async function templateScreens(main, route, h) {
@@ -33,7 +33,7 @@ async function list(main, h) {
   const items = await h.api('/api/v1/sheet-templates'); if (!h.current()) return;
   const row = t => `<div class="tpl-row"><span class="tpl-main"><a href="#templates/${encodeURIComponent(t.id)}"><strong>${h.esc(t.name)}</strong></a>${t.is_default ? '<em class="tpl-tag">Default</em>' : ''}<small>${h.esc(spec(t))}</small></span><span class="tpl-use">Prints sheets · evaluates student scans<small>${t.used_by ? `Used by ${t.used_by} test${t.used_by > 1 ? 's' : ''}` : 'Not used yet'}</small></span>${checkBadge(t, h)}<button type="button" class="secondary" data-template-pdf="${h.esc(String(t.id))}" data-template-name="${h.esc(t.name)}" aria-label="Download PDF: ${h.esc(t.name)}">Download PDF</button></div>`;
   const printed = Object.entries(PRINTED).map(([key, p]) => `<a class="tpl-row" href="#templates/${key}"><span class="tpl-main"><strong>${p.name}</strong><small>${p.spec}</small></span><span class="tpl-use">${p.use}</span>${h.state('Read only', 'queued')}<span aria-hidden="true" class="tpl-go">→</span></a>`).join('');
-  main.innerHTML = h.heading('OMR templates', '', '<button type="button" class="secondary" id="tplSaveAll">Download all to folder</button> <a class="button" href="#templates/new">+ New template</a>') +
+  main.innerHTML = h.heading('OMR templates', '', '<button type="button" class="secondary" id="tplSaveAll">Download all to folder</button> <a class="button" href="#templates/new">New template</a>') +
     `<section class="panel"><div class="panel-title"><h2>Printable templates</h2></div><div class="tpl-list">${items.map(row).join('') || '<div class="empty"><h3>No templates yet</h3></div>'}</div></section>` +
     `<section class="panel"><div class="panel-title"><h2>Existing printed papers</h2></div><div class="tpl-list">${printed}</div></section>`;
   for (const button of main.querySelectorAll("[data-template-pdf]")) {
@@ -112,13 +112,17 @@ async function editor(main, id, fromId, h) {
     `<div class="tpl-layout"><form id="tplForm" class="panel" novalidate>
       <section class="panel-body form-section"><h2>Template</h2>${h.field('Template name', 'tplName', 'text', t.name, 'required minlength="2" maxlength="80" placeholder="e.g. Weekly test · 60 questions"')}</section>
       <section class="panel-body form-section"><h2>Paper</h2>${locked ? `<p class="hint">${t.used_by} test${t.used_by > 1 ? 's use' : ' uses'} this template, so its questions, options, roll digits and set codes are fixed. Printed sheets must keep matching. Use “Copy to change paper” to make a new template with different paper settings.</p>` : ''}
-        <div class="form-grid">${h.field('Printed questions', 'tplQuestions', 'number', t.questions, `required min="10" max="120" step="1" ${locked ? 'disabled' : ''}`)}${sel('tplOptions', [[5, '1 / 2 / 3 / 4 / 5'], [4, '1 / 2 / 3 / 4']], t.options, 'Options per question')}${sel('tplRoll', [[4, '4 digits'], [5, '5 digits'], [6, '6 digits']], t.roll_digits, 'Roll number digits')}</div>
+        <div class="form-grid">${h.field('Printed questions', 'tplQuestions', 'number', t.questions, `required min="10" max="120" step="1" ${locked ? 'disabled' : ''}`)}${sel('tplOptions', [[5, '5 options'], [4, '4 options']], t.options, 'Options per question')}${sel('tplRoll', [[4, '4 digits'], [5, '5 digits'], [6, '6 digits']], t.roll_digits, 'Roll number digits')}</div>
         <label class="scanner-checkbox"><input type="checkbox" id="tplSets" ${t.sets_enabled ? 'checked' : ''} ${locked ? 'disabled' : ''}>Print SET CODE bubbles (A–D) for different question-paper sets</label></section>
       <section class="panel-body form-section"><h2>Header</h2>
         ${h.field('Institute name', 'tplInstitute', 'text', d.institute, 'required maxlength="60" placeholder="भास्कर क्लासेज, बाड़मेर"')}
         ${h.field('Sheet title', 'tplTitle', 'text', d.title, 'required maxlength="40"')}
         <fieldset class="tpl-fieldset"><legend>Writing lines on the sheet</legend><div class="form-grid">${[0, 1, 2, 3].map(i => h.field('Line ' + (i + 1), 'tplField' + i, 'text', d.fields[i] || '', 'maxlength="24"')).join('')}</div><small class="subtle">With four lines, lines 2 and 3 share one row. Leave a line blank to drop it.</small></fieldset>
-        ${[0, 1].map(i => h.field('Instruction ' + (i + 1), 'tplInstruction' + i, 'text', d.instructions[i] || '', 'maxlength="70"')).join('')}</section>
+        ${[0, 1].map(i => h.field('Instruction ' + (i + 1), 'tplInstruction' + i, 'text', d.instructions[i] || '', 'maxlength="70"')).join('')}
+        ${h.field('Footer line (address, phone)', 'tplFooter', 'text', d.footer || '', 'maxlength="110" placeholder="e.g. भास्कर क्लासेज, विष्णु कॉलोनी, बाड़मेर · Contact 89492 87751"')}</section>
+      <section class="panel-body form-section"><h2>Bubbles</h2>
+        <div class="form-grid"><div class="field"><label for="tplLabels">Option labels printed in bubbles</label><select id="tplLabels"><option value="numbers" ${d.option_labels !== 'letters' ? 'selected' : ''}>Numbers: 1 2 3 4 5</option><option value="letters" ${d.option_labels === 'letters' ? 'selected' : ''}>Letters: A B C D E</option></select></div></div>
+        <label class="scanner-checkbox"><input type="checkbox" id="tplBoxes" ${d.write_boxes !== false ? 'checked' : ''}>Boxes above Roll No. and T.NO. bubbles for writing the digits</label></section>
       <section class="panel-body form-section"><h2>Logo</h2><p class="subtle">PNG or JPEG, up to 1 MB. It is printed in the top-left box; the Bhaskar logo is used when none is added.</p>
         <div class="toolbar"><input type="file" id="tplLogo" accept=".png,.jpg,.jpeg" aria-label="Logo image">${t.has_logo && id ? '<button type="button" class="quiet" id="tplLogoRemove">Use Bhaskar logo</button>' : ''}</div></section>
       <div class="panel-body tpl-actions"><span id="tplStatus" class="subtle" role="status"></span>${id ? `<button type="button" class="secondary" id="tplSaveNew">${locked ? 'Copy to change paper' : 'Save as new template'}</button>` : ''}<button type="submit">${id ? 'Save changes' : 'Create template'}</button></div>
@@ -129,7 +133,8 @@ async function editor(main, id, fromId, h) {
     roll_digits: Number($('#tplRoll').value), sets_enabled: $('#tplSets').checked,
     design: {institute: $('#tplInstitute').value.trim(), title: $('#tplTitle').value.trim(),
       fields: [0, 1, 2, 3].map(i => $('#tplField' + i).value.trim()).filter(Boolean),
-      instructions: [0, 1].map(i => $('#tplInstruction' + i).value.trim()).filter(Boolean)}});
+      instructions: [0, 1].map(i => $('#tplInstruction' + i).value.trim()).filter(Boolean),
+      option_labels: $('#tplLabels').value, write_boxes: $('#tplBoxes').checked, footer: $('#tplFooter').value.trim()}});
   let timer = null, previewUrl = null, seq = 0;
   async function refresh() {
     if (!form.isConnected) return;
@@ -149,7 +154,8 @@ async function editor(main, id, fromId, h) {
       $('#tplPreview').innerHTML = `<img src="${previewUrl}" alt="Live preview of the answer sheet">`; state.textContent = sampleHeader ? 'Sample header' : 'Up to date';
     } catch (e) { if (mine === seq) state.textContent = e.message; }
   }
-  form.addEventListener('input', () => { ++seq; clearTimeout(timer); timer = setTimeout(refresh, 450); });
+  const queue = () => { ++seq; clearTimeout(timer); timer = setTimeout(refresh, 350); };
+  form.addEventListener('input', queue); form.addEventListener('change', queue);
   refresh();
   const showCheck = e => {
     const c = e.detail?.self_check; $('#tplStatus').innerHTML = c ? 'Not saved. Reading check: ' + c.cases.filter(x => !x.passed).map(x => h.esc(x.case + ' (' + x.problems.join(', ') + ')')).join('; ') : '';
