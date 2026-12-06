@@ -85,6 +85,48 @@ function bindWord(t, h, reload) {
   };
 }
 
+function draftWordPanel() {
+  return `<section class="panel tpl-word"><div class="panel-title"><h2>Edit in Word</h2></div><div class="panel-body">
+    <ol class="tpl-word-steps"><li>Download this design as a Word file and open it in Word.</li><li>Change the institute name, title, colour, logo, writing lines, instructions or footer, then save.</li><li>Upload it here. The fields below and the preview fill in by themselves; then click Save.</li></ol>
+    <div class="toolbar"><button type="button" class="secondary" id="tplDraftWordGet">Download as Word</button>
+    <label class="button wf-file">Upload edited Word file<input type="file" id="tplDraftWordPut" accept=".docx" hidden></label></div>
+    <p class="subtle tpl-word-note">The sheet itself (corner squares and bubbles) is locked in the page header. Edit only the text boxes and the logo. If Word says “the selection is locked”, click Enable Editing in the yellow bar, or check that Office is activated.</p>
+    <div id="tplDraftWordResult" class="wf-note" hidden></div></div></section>`;
+}
+
+function saveBlob(blob, name) {
+  if (window.pywebview?.api?.save_data) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async () => { try { const r = await window.pywebview.api.save_data(name, String(reader.result).split(',')[1]); if (r.error) throw Error(r.error); resolve(r); } catch (e) { reject(e); } };
+      reader.onerror = () => reject(Error('Could not prepare the file')); reader.readAsDataURL(blob);
+    });
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Promise.resolve({saved: true});
+}
+
+function bindDraftWord(h, draft, fill) {
+  const $ = s => document.querySelector(s);
+  $('#tplDraftWordGet').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const d = draft(); d.name ||= 'OMR template'; d.design.institute ||= 'Institute name'; d.design.title ||= 'ANSWER SHEET';
+      const blob = await h.api('/api/v1/sheet-templates/draft.docx', {method: 'POST', body: JSON.stringify(d), blob: true});
+      const r = await saveBlob(blob, fileName(d.name).replace(/\.pdf$/, '.docx')); if (r.saved) h.toast('Word file saved');
+    } catch (err) { h.toast(err.message, true); } finally { b.disabled = false; }
+  };
+  $('#tplDraftWordPut').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const box = $('#tplDraftWordResult'); box.hidden = false; box.className = 'wf-note'; box.textContent = 'Reading the Word file…';
+    try {
+      const form = new FormData(); form.append('file', file);
+      const r = await h.api('/api/v1/sheet-templates/word-read', {method: 'POST', body: form});
+      fill(r); box.className = 'wf-note ok'; box.textContent = 'Filled in from Word. Check the preview, then click Save.';
+    } catch (err) { box.className = 'wf-note error'; box.textContent = err.message; }
+  };
+}
+
 function fileName(name) {
   return (String(name || 'OMR template').replace(/[<>:"\\/|?*\x00-\x1f]+/g, ' ').trim() || 'OMR template') + '.pdf';
 }
@@ -136,7 +178,7 @@ async function editor(main, id, fromId, h) {
   const locked = !!id && t.used_by > 0, d = t.design;
   const sel = (name, values, current, label) => `<div class="field"><label for="${name}">${label}</label><select id="${name}" name="${name}" ${locked ? 'disabled' : ''}>${values.map(([v, l]) => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
   main.innerHTML = `<a href="${id ? '#templates/' + id : '#templates'}" class="breadcrumb">${id ? h.esc(t.name) : 'OMR templates'}</a>` + h.heading(id ? 'Edit template' : 'New template', '') +
-    `<div class="tpl-layout"><form id="tplForm" class="panel" novalidate>${id ? `<div class="tpl-word-inline">${wordPanel(t)}</div>` : ''}
+    `<div class="tpl-layout"><form id="tplForm" class="panel" novalidate><div class="tpl-word-inline">${draftWordPanel()}</div>
       <section class="panel-body form-section"><h2>Template</h2>${h.field('Template name', 'tplName', 'text', t.name, 'required minlength="2" maxlength="80" placeholder="e.g. Weekly test · 60 questions"')}</section>
       <section class="panel-body form-section"><h2>Paper</h2>${locked ? `<p class="hint">${t.used_by} test${t.used_by > 1 ? 's use' : ' uses'} this template, so its questions, options, roll digits and set codes are fixed. Printed sheets must keep matching. Use “Copy to change paper” to make a new template with different paper settings.</p>` : ''}
         <div class="form-grid">${h.field('Printed questions', 'tplQuestions', 'number', t.questions, `required min="10" max="120" step="1" ${locked ? 'disabled' : ''}`)}${sel('tplOptions', [[5, '5 options'], [4, '4 options']], t.options, 'Options per question')}${sel('tplRoll', [[4, '4 digits'], [5, '5 digits'], [6, '6 digits']], t.roll_digits, 'Roll number digits')}</div>
@@ -169,7 +211,7 @@ async function editor(main, id, fromId, h) {
     </form>
     <section class="panel tpl-preview-panel"><div class="panel-title"><h2>Live preview</h2><span class="subtle" id="tplPreviewState"></span></div><div class="panel-body"><div class="tpl-preview" id="tplPreview"></div></div></section></div>`;
   const form = document.querySelector('#tplForm'), $ = s => document.querySelector(s);
-  if (id) bindWord(t, h, () => editor(main, id, null, h));
+
   const body = () => ({name: $('#tplName').value.trim(), questions: Number($('#tplQuestions').value), options: Number($('#tplOptions').value),
     roll_digits: Number($('#tplRoll').value), sets_enabled: $('#tplSets').checked,
     design: {institute: $('#tplInstitute').value.trim(), title: $('#tplTitle').value.trim(),
@@ -200,6 +242,16 @@ async function editor(main, id, fromId, h) {
     } catch (e) { if (mine === seq) state.textContent = e.message; }
   }
   const queue = () => { ++seq; clearTimeout(timer); timer = setTimeout(refresh, 350); };
+  bindDraftWord(h, () => ({...body(), template_id: id || fromId || null}), fill => {
+    const d = fill.design, set = (sel, v) => { if (v !== undefined && $(sel)) $(sel).value = v; };
+    set('#tplInstitute', d.institute); set('#tplTitle', d.title); set('#tplFooter', d.footer);
+    if (d.fields) [0, 1, 2, 3].forEach(i => set('#tplField' + i, d.fields[i] || ''));
+    if (d.instructions) [0, 1, 2].forEach(i => set('#tplInstruction' + i, d.instructions[i] || ''));
+    set('#tplColor', d.header_color); set('#tplAlign', d.header_align); set('#tplSize', d.institute_size);
+    if (d.show_logo !== undefined) $('#tplShowLogo').checked = d.show_logo;
+    if (fill.logo) fetch(fill.logo).then(r => r.blob()).then(b => { const dt = new DataTransfer(); dt.items.add(new File([b], 'logo-from-word.png', {type: 'image/png'})); $('#tplLogo').files = dt.files; });
+    markSwatch(); queue();
+  });
   $('#tplColors').addEventListener('click', e => { const b = e.target.closest('[data-color]'); if (!b) return; $('#tplColor').value = b.dataset.color; markSwatch(); queue(); });
   const markSwatch = () => form.querySelectorAll('.tpl-swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === $('#tplColor').value.toLowerCase())));
   $('#tplColor').addEventListener('input', markSwatch);
