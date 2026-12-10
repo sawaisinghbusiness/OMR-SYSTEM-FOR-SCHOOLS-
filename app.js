@@ -132,19 +132,27 @@ async function students(turn){
   let remembered='';try{remembered=sessionStorage.getItem('omr-student-batch')||''}catch{}
   let current=batches.includes(remembered)?remembered:batches[0]||'';
   main.innerHTML=heading('Students','')+
-  `<section class="panel"><div class="panel-title"><h2>Add students to a batch</h2><a href="#" id="csvFormat" class="subtle-link">Download CSV format</a></div>
-    <form class="panel-body" id="studentImport" novalidate>
-      <div class="form-grid import-grid">
+  `<section class="panel add-students"><div class="panel-title"><h2>Add students</h2><a href="#" id="csvFormat" class="subtle-link">Download CSV format</a></div>
+    <div class="panel-body">
+      <div class="add-top">
         <div class="field"><label for="importBatch">Batch name</label><div class="combo"><input id="importBatch" name="batch" required maxlength="100" autocomplete="off" placeholder="e.g. KV 10 A Science" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="importBatchList"><span class="combo-chevron" aria-hidden="true"></span><ul class="combo-list" id="importBatchList" role="listbox" hidden></ul></div></div>
-        <div class="field"><label for="importFile">Student CSV</label><input id="importFile" type="file" name="file" accept=".csv" required><small>Columns: <strong>roll_number, name</strong>. Name can be blank.</small></div>
+        <div class="field"><span class="field-label">How</span><div class="seg" role="group" aria-label="How to add students"><button type="button" data-mode="type" aria-pressed="true">Type in</button><button type="button" data-mode="file" aria-pressed="false">Upload CSV or Excel</button></div></div>
       </div>
-      <div id="importPreview" role="status"></div>
-      <div class="form-actions"><span></span><button type="submit">Import into batch</button></div>
-    </form></section>
+      <form id="studentManual" novalidate>
+        <div class="manual-grid"><div class="manual-head"><span>#</span><span>Roll number</span><span>Name <small class="subtle">optional</small></span><span></span></div><div id="manualRows"></div></div>
+        <p class="subtle manual-tip">Enter moves to the next row. To add many at once, copy the roll and name columns from Excel and paste them into the first box.</p>
+        <div class="form-actions"><button type="button" class="quiet" id="manualAdd">Add another row</button><button type="submit" id="manualSave">Save students</button></div>
+      </form>
+      <form id="studentImport" novalidate hidden>
+        <div class="field"><label for="importFile">Student file</label><input id="importFile" type="file" name="file" accept=".csv,.xlsx,.txt,.tsv"><small>CSV or Excel (.xlsx). A roll number column is enough; names are optional. Headings like “Roll No” and “Student Name” work, Hindi names too.</small></div>
+        <div id="importPreview" role="status"></div>
+        <div class="form-actions"><span></span><button type="submit">Import into batch</button></div>
+      </form>
+    </div></section>
   <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect">${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><input type="search" id="studentSearch" class="search" placeholder="Search name or roll" aria-label="Search students in this batch"></div><div id="studentRows"></div></section>`;
   function draw(){
     const q=document.querySelector('#studentSearch').value.toLowerCase(),rows=list.filter(s=>s.batch===current&&(s.roll+' '+s.name).toLowerCase().includes(q));
-    document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Add a batch above with its CSV to use it when creating a test.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
+    document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Type them in above or upload a CSV or Excel file. Names then show in results.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
   }
   draw();document.querySelector('#studentSearch').oninput=draw;
   // Edit a row in place; existing tests keep the roster they were created with.
@@ -168,31 +176,68 @@ async function students(turn){
   const batchInput=document.querySelector('#importBatch');
   mountBatchCombo(batchInput,batches.map(name=>{const people=list.filter(s=>s.batch===name);return {name,count:people.length,digits:[...new Set(people.map(s=>s.roll.length))]}}),()=>{},'importBatchOpt');
   document.querySelector('#csvFormat').onclick=e=>{e.preventDefault();if(config.desktop){download('/api/v1/students/format.csv','students-format.csv');return}triggerDownload(new Blob(['\ufeffroll_number,name\r\n11159347,Asha Sharma\r\n11159348,\r\n'],{type:'text/csv'}),'students-format.csv')};
-  // Read the chosen file in the browser first, so mistakes show before anything is saved.
-  const fileInput=document.querySelector('#importFile'),preview=document.querySelector('#importPreview');let parsed=null;
+  const batchName=()=>{const b=batchInput.value.trim().replace(/\s+/g,' ');if(!b){batchInput.focus();throw Error('Enter the batch name first.')}return b};
+  const done=(result,batch)=>{try{sessionStorage.setItem('omr-student-batch',result.batch||batch)}catch{}toast(`${result.batch||batch}: ${result.added} added${result.updated?`, ${result.updated} updated`:''}`);render()};
+  // Two ways in: type rows by hand, or upload a file.
+  let mode='type';try{mode=sessionStorage.getItem('omr-add-mode')||'type'}catch{}
+  const setMode=m=>{mode=m;document.querySelectorAll('.add-students .seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));document.querySelector('#studentManual').hidden=m!=='type';document.querySelector('#studentImport').hidden=m!=='file';try{sessionStorage.setItem('omr-add-mode',m)}catch{}};
+  document.querySelector('.add-students .seg').onclick=e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode)};setMode(mode);
+  // Typed rows.
+  let typed=[{roll:'',name:''},{roll:'',name:''},{roll:'',name:''}];
+  const rowsBox=document.querySelector('#manualRows'),saveButton=document.querySelector('#manualSave');
+  function problems(){
+    const out={},seen={};
+    typed.forEach((r,i)=>{if(!r.roll&&!r.name)return;if(!r.roll)out[i]='Enter the roll number';else if(!/^\d{4,8}$/.test(r.roll))out[i]='4 to 8 digits';else if(r.roll in seen)out[i]=`Same as row ${seen[r.roll]+1}`;else seen[r.roll]=i});
+    return out;
+  }
+  function count(){const n=typed.filter(r=>r.roll).length;saveButton.textContent=n?`Save ${n} student${n===1?'':'s'}`:'Save students'}
+  function drawTyped(focus){
+    rowsBox.innerHTML=typed.map((r,i)=>`<div class="manual-row" data-i="${i}"><span class="manual-n">${i+1}</span><input class="m-roll" value="${esc(r.roll)}" inputmode="numeric" maxlength="8" placeholder="e.g. 10001" aria-label="Row ${i+1} roll number"><input class="m-name" value="${esc(r.name)}" maxlength="100" placeholder="Student name" aria-label="Row ${i+1} name"><button type="button" class="quiet m-del" aria-label="Remove row ${i+1}">${svg('x')}</button><small class="m-err error-text"></small></div>`).join('');
+    count();if(focus)rowsBox.querySelector(`[data-i="${focus[0]}"] .${focus[1]}`)?.focus();
+  }
+  function showProblems(){const p=problems();rowsBox.querySelectorAll('.manual-row').forEach(el=>{const m=p[el.dataset.i]||'';el.querySelector('.m-err').textContent=m;el.classList.toggle('bad',!!m)});return p}
+  drawTyped();
+  rowsBox.addEventListener('input',e=>{const el=e.target.closest('.manual-row');if(!el)return;const r=typed[el.dataset.i];if(e.target.classList.contains('m-roll')){e.target.value=e.target.value.replace(/\D/g,'');r.roll=e.target.value}else r.name=e.target.value;count();if(el.classList.contains('bad'))showProblems()});
+  rowsBox.addEventListener('focusout',e=>{if(e.target.classList.contains('m-roll'))showProblems()});
+  rowsBox.addEventListener('click',e=>{const b=e.target.closest('.m-del');if(!b)return;typed.splice(Number(b.closest('.manual-row').dataset.i),1);if(!typed.length)typed.push({roll:'',name:''});drawTyped();showProblems()});
+  rowsBox.addEventListener('keydown',e=>{
+    if(e.key!=='Enter')return;e.preventDefault();const i=Number(e.target.closest('.manual-row').dataset.i);
+    if(e.target.classList.contains('m-roll')){e.target.closest('.manual-row').querySelector('.m-name').focus();return}
+    if(i===typed.length-1)typed.push({roll:'',name:''});drawTyped([i+1,'m-roll']);
+  });
+  // Paste two columns from Excel or Sheets: one student per line.
+  rowsBox.addEventListener('paste',e=>{
+    const text=(e.clipboardData||window.clipboardData).getData('text');if(!/[\r\n\t]/.test(text.trim()))return;
+    e.preventDefault();const start=Number(e.target.closest('.manual-row').dataset.i);
+    const lines=text.split(/\r?\n/).map(l=>l.split(/\t|,|;/).map(c=>c.trim())).filter(c=>c.some(Boolean));
+    const got=lines.map(c=>{const ri=c.findIndex(x=>/^\d{4,8}(\.0+)?$/.test(x));return ri<0?null:{roll:c[ri].replace(/\.0+$/,''),name:c.filter((x,j)=>j!==ri&&/[^\d\s.]/.test(x))[0]||''}}).filter(Boolean);
+    if(!got.length){toast('No roll numbers found in what you pasted',true);return}
+    typed.splice(start,got.length,...got);typed=typed.filter((r,i)=>r.roll||r.name||i===typed.length-1);if(typed.at(-1).roll)typed.push({roll:'',name:''});
+    drawTyped([typed.length-1,'m-roll']);showProblems();toast(`${got.length} students pasted`);
+  });
+  document.querySelector('#manualAdd').onclick=()=>{typed.push({roll:'',name:''});drawTyped([typed.length-1,'m-roll'])};
+  document.querySelector('#studentManual').onsubmit=e=>{e.preventDefault();busy(e.currentTarget,async()=>{
+    const batch=batchName();const p=showProblems();if(Object.keys(p).length)throw Error('Fix the highlighted rows first.');
+    const students=typed.filter(r=>r.roll).map(r=>({roll:r.roll,name:r.name.trim()}));if(!students.length)throw Error('Enter at least one roll number.');
+    done(await api('/api/v1/students',{method:'POST',body:JSON.stringify({batch,students})}),batch);
+  })};
+  // A file is read on the computer first, so mistakes show before anything is saved.
+  const fileInput=document.querySelector('#importFile'),preview=document.querySelector('#importPreview');let checked=null;
   fileInput.onchange=async()=>{
-    parsed=null;preview.innerHTML='';const file=fileInput.files[0];if(!file)return;
-    if(file.size>2*1024*1024){preview.innerHTML='<p class="error">CSV exceeds 2 MB.</p>';return}
-    const text=(await file.text()).replace(/^\ufeff/,'');const lines=text.split(/\r?\n/).filter(l=>l.trim());
-    const cells=l=>l.split(',').map(c=>c.trim().replace(/^"|"$/g,''));
-    const head=cells(lines[0]||'').map(h=>h.toLowerCase()),ri=head.findIndex(h=>h==='roll_number'||h==='roll'),ni=head.indexOf('name');
-    if(ri<0){preview.innerHTML='<p class="error">The first row must contain a roll_number column. Download the CSV format above.</p>';return}
-    const rows=lines.slice(1).map(cells).map(c=>({roll:c[ri]||'',name:ni>=0?c[ni]||'':''}));
-    const bad=rows.filter(r=>!/^\d{4,8}$/.test(r.roll)),blank=rows.filter(r=>!r.name).length,digits=[...new Set(rows.map(r=>r.roll.length))];
-    parsed={rows,bad};
-    preview.innerHTML=`<div class="import-preview" data-ok="${!bad.length&&rows.length>0}"><p><strong>${rows.length} students</strong> in ${esc(file.name)} · ${digits.join('/')}-digit rolls${blank?` · ${blank} without names`:''}${bad.length?` · <span class="error-text">${bad.length} invalid roll numbers (row ${rows.indexOf(bad[0])+2}: “${esc(bad[0].roll)}”)</span>`:''}</p><div class="table-scroll"><table><thead><tr><th>ROLL NUMBER</th><th>NAME</th></tr></thead><tbody>${rows.slice(0,4).map(r=>`<tr><td>${esc(r.roll)}</td><td>${r.name?esc(r.name):'<span class="subtle">—</span>'}</td></tr>`).join('')}</tbody></table></div>${rows.length>4?`<small class="subtle">and ${rows.length-4} more</small>`:''}</div>`;
+    checked=null;preview.innerHTML='';const file=fileInput.files[0];if(!file)return;
+    preview.innerHTML='<p class="subtle">Reading the file…</p>';
+    try{
+      const data=new FormData();data.append('file',file);const r=await api('/api/v1/students/import/preview',{method:'POST',body:data});checked=r;
+      preview.innerHTML=`<div class="import-preview" data-ok="${!r.problem_count}"><p><strong>${r.count} students</strong> in ${esc(file.name)} · ${r.digits.join('/')}-digit rolls${r.without_names?` · ${r.without_names} without names`:''}<br><small class="subtle">Roll numbers from “${esc(r.columns.roll)}”${r.columns.name?`, names from “${esc(r.columns.name)}”`:', no name column found'}</small></p>${r.problem_count?`<ul class="error-text import-problems">${r.problems.map(x=>`<li>${esc(x)}</li>`).join('')}${r.problem_count>r.problems.length?`<li>and ${r.problem_count-r.problems.length} more</li>`:''}</ul>`:''}<div class="table-scroll"><table><thead><tr><th>ROLL NUMBER</th><th>NAME</th></tr></thead><tbody>${r.rows.slice(0,4).map(x=>`<tr><td>${esc(x.roll)}</td><td>${x.name?esc(x.name):'<span class="subtle">—</span>'}</td></tr>`).join('')}</tbody></table></div>${r.count>4?`<small class="subtle">and ${r.count-4} more</small>`:''}</div>`;
+    }catch(err){preview.innerHTML=`<div class="import-preview" data-ok="false"><p class="error-text">${esc(err.message)}</p></div>`}
+    revealContent(preview);
   };
-  fileInput.addEventListener('change',()=>revealContent(preview));
   document.querySelector('#studentImport').onsubmit=e=>{e.preventDefault();busy(e.currentTarget,async()=>{
-    const batch=batchInput.value.trim().replace(/\s+/g,' ');
-    if(!batch)throw Error('Enter the batch name first.');
-    if(!fileInput.files[0])throw Error('Choose the student CSV file.');
-    if(parsed&&!parsed.rows.length)throw Error('The CSV has no student rows.');
-    if(parsed&&parsed.bad.length)throw Error('Fix the invalid roll numbers in the CSV first.');
+    const batch=batchName();
+    if(!fileInput.files[0])throw Error('Choose the student file.');
+    if(checked&&checked.problem_count)throw Error('Fix the problems shown in the file first.');
     const data=new FormData();data.append('batch',batch);data.append('file',fileInput.files[0]);
-    const result=await api('/api/v1/students/import',{method:'POST',body:data});
-    try{sessionStorage.setItem('omr-student-batch',result.batch||batch)}catch{}
-    toast(`${result.batch||batch}: ${result.added} added${result.updated?`, ${result.updated} updated`:''}`);render();
+    done(await api('/api/v1/students/import',{method:'POST',body:data}),batch);
   })};
 }
 

@@ -169,13 +169,20 @@ export async function editorScreen(main, id, h) {
         <div><strong>Read answer key from a scan</strong><span>Fill one OMR sheet with the correct answers, scan it and select the image or PDF.</span></div>
         <label class="button secondary wf-file">${icon('upload')} Select key scan<input type="file" id="edKeyFile" accept=".jpg,.jpeg,.png,.pdf" hidden></label>
       </div>
+      <div class="ed-keyread">
+        <span class="ed-keyread-icon">${icon('sheet')}</span>
+        <div><strong>Fill answer key from a CSV or Excel file</strong><span>Download the format, type the answers (and marks if they differ), then upload it.</span></div>
+        <button type="button" class="quiet" id="edKeyFormat">${icon('download')} Download format</button>
+        <label class="button secondary wf-file">${icon('upload')} Upload key file<input type="file" id="edKeyCsv" accept=".csv,.xlsx,.txt,.tsv" hidden></label>
+      </div>
       <div id="edKeyNote" class="wf-note" hidden></div>
       <div class="ed-options">
         <details class="ed-more"><summary>Subjects <small>optional · for subject-wise report</small></summary><div class="ed-more-body"><div id="edSubjects" class="wf-subjects"></div><button type="button" class="quiet" id="edAddSubject">${icon('plus')} Add subject</button></div></details>
         <details class="ed-more"><summary>Cancel questions <small>optional · full marks to everyone</small></summary><div class="ed-more-body"><div class="wf-inline"><input id="edCancel" placeholder="e.g. 12, 40-42" aria-label="Questions to cancel"><button type="button" class="secondary" id="edCancelApply">Apply</button></div></div></details>
       </div>
       <div class="ed-keybar"><div class="wf-set-tabs" id="edSets"></div></div>
-      <div class="wf-keygrid-wrap"><table class="wf-keygrid"><thead><tr><th>Q</th><th>Correct option</th><th>Subject</th><th>Marks</th><th>Wrong −</th><th>Cancel</th></tr></thead><tbody id="edRows"></tbody></table></div>
+      <div class="wf-keygrid-wrap"><table class="wf-keygrid"><thead><tr><th>Q</th><th>Correct option</th><th>Subject</th><th>Marks</th><th>Wrong −</th><th>Cancel</th></tr>
+        <tr class="wf-allrow"><th colspan="2">All questions <small>type once, fills every row</small></th><td><input class="wf-cell" id="edAllSubject" maxlength="40" placeholder="Subject" aria-label="Subject for all questions"></td><td><input class="wf-cell num" id="edAllMarks" type="number" step="0.01" min="0" aria-label="Marks for all questions"></td><td><input class="wf-cell num" id="edAllNeg" type="number" step="0.01" min="0" aria-label="Wrong-answer deduction for all questions"></td><td><input type="checkbox" id="edAllCancel" aria-label="Cancel all questions" hidden></td></tr></thead><tbody id="edRows"></tbody></table></div>
     </section>
     <footer class="ed-footer">
       <span id="edState" class="wf-muted" role="status"></span>
@@ -195,7 +202,7 @@ export async function editorScreen(main, id, h) {
   }
   function drawCount() {
     const key = keyOf(set); const missing = key.filter((a, q) => a == null && !rules[q].cancelled).length;
-    $('#edKeyCount').innerHTML = missing ? `<span class="wf-warn">${missing} answers missing</span>` : `${icon('check')} All answers set`;
+    $('#edKeyCount').innerHTML = missing ? `<span class="wf-warn">${missing} answer${missing === 1 ? "" : "s"} missing</span>` : `${icon('check')} All answers set`;
   }
   function drawRows() {
     const t = fake(); const key = keyOf(set); const opts = Array.from({ length: t.options }, (_, i) => i + 1);
@@ -208,7 +215,12 @@ export async function editorScreen(main, id, h) {
         <td><input class="wf-cell num" data-f="negative" type="number" step="0.01" min="0" value="${r.negative}" aria-label="Question ${q + 1} deduction"></td>
         <td><input type="checkbox" data-f="cancelled" ${r.cancelled ? 'checked' : ''} aria-label="Cancel question ${q + 1}"></td>
       </tr>`).join('');
-    drawCount(); drawMax();
+    drawCount(); drawMax(); drawAll();
+  }
+  function drawAll() {
+    const same = f => rules.every(r => r[f] === rules[0][f]) ? rules[0][f] : '';
+    $('#edAllMarks').value = same('marks'); $('#edAllNeg').value = same('negative'); $('#edAllSubject').value = same('subject');
+    $('#edAllMarks').placeholder = $('#edAllNeg').placeholder = rules.length > 1 && (same('marks') === '' || same('negative') === '') ? 'mixed' : '';
   }
   function subjectRanges() {
     const out = [];
@@ -245,7 +257,22 @@ export async function editorScreen(main, id, h) {
   for (const sel of ['#edDate', '#edCode', '#edBlank', '#edFifth']) $(sel).onchange = markDirty;
   $('#edFormat').onchange = e => { draft.format = Number(e.target.value); main.querySelectorAll('.ed-options details').forEach(d => d.open = false); $('#edQuestions').max = fmt().questions; for (const k of Object.keys(keys)) delete keys[k]; set = 'A'; drawSets(); resize(Math.min(draft.questions, fmt().questions)); markDirty(); };
   $('#edQuestions').onchange = e => { resize(e.target.value); e.target.value = draft.questions; markDirty(); };
-  $('#edApplyAll').onclick = () => { const m = Number($('#edMarks').value), n = Number($('#edNeg').value); if (!(m >= 0 && n >= 0)) return h.toast('Enter marks as numbers', true); rules.forEach(r => { r.marks = m; r.negative = n; }); drawRows(); markDirty(); };
+  // Changing the default marking updates every question that still had the old default; edited questions keep theirs.
+  let lastMarks = Number($('#edMarks').value), lastNeg = Number($('#edNeg').value);
+  for (const [sel, f] of [['#edMarks', 'marks'], ['#edNeg', 'negative']]) $(sel).onchange = e => {
+    const v = Number(e.target.value), old = f === 'marks' ? lastMarks : lastNeg;
+    if (!(v >= 0) || e.target.value === '') { e.target.value = old; return h.toast('Enter a number 0 or more', true); }
+    const n = rules.filter(r => r[f] === old).length; rules.forEach(r => { if (r[f] === old) r[f] = v; });
+    if (f === 'marks') lastMarks = v; else lastNeg = v;
+    drawRows(); markDirty(); if (n) h.toast(`${f === 'marks' ? 'Marks' : 'Wrong-answer deduction'} set to ${num(v)} for ${n === rules.length ? 'all' : n} questions`);
+  };
+  for (const [sel, f] of [['#edAllMarks', 'marks'], ['#edAllNeg', 'negative']]) $(sel).onchange = e => {
+    if (e.target.value === '') return drawAll(); const v = Number(e.target.value);
+    if (!(v >= 0)) { drawAll(); return h.toast('Enter a number 0 or more', true); }
+    rules.forEach(r => { r[f] = v; }); if (f === 'marks') { lastMarks = v; $('#edMarks').value = v; } else { lastNeg = v; $('#edNeg').value = v; } drawRows(); markDirty(); h.toast(`${f === 'marks' ? 'Marks' : 'Wrong −'} ${num(v)} applied to all ${rules.length} questions`);
+  };
+  $('#edAllSubject').onchange = e => { const v = e.target.value.trim(); rules.forEach(r => { r.subject = v; }); drawRows(); drawSubjects(); markDirty(); };
+  $('#edApplyAll').onclick = () => { const m = Number($('#edMarks').value), n = Number($('#edNeg').value); if (!(m >= 0 && n >= 0)) return h.toast('Enter marks as numbers', true); rules.forEach(r => { r.marks = m; r.negative = n; }); lastMarks = m; lastNeg = n; drawRows(); markDirty(); h.toast(`+${num(m)} / −${num(n)} applied to all ${rules.length} questions`); };
   $('#edSets').onclick = e => { const b = e.target.closest('[data-set]'); if (!b) return; set = b.dataset.set; drawSets(); drawRows(); };
   $('#edRows').addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
@@ -331,7 +358,92 @@ export async function editorScreen(main, id, h) {
         (flagged.size ? ` Check the highlighted questions: ${ranges([...flagged].sort((a, b) => a - b))}.` : ' Check them, then save.') + (other.length ? ` Note: ${h.esc(other.join(', '))}.` : '');
     } catch (err) { note.className = 'wf-note error'; note.textContent = err.message; }
   };
+  $('#edKeyFormat').onclick = async () => {
+    const t = fake(), list = sets(), cell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+    const head = ['question', ...(list.length > 1 ? list.map(s => 'answer_' + s) : ['answer']), 'marks', 'wrong', 'subject', 'cancel'];
+    const lines = rules.map((r, q) => [q + 1, ...list.map(s => showAnswer(t, keys[s]?.[q])), r.marks, r.negative, r.subject, r.cancelled ? 'yes' : ''].map(cell).join(','));
+    const name = ($('#edName').value.trim() || 'answer-key').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '-key.csv';
+    try { await saveFile(new Blob(['\ufeff' + [head.join(','), ...lines].join('\r\n') + '\r\n'], { type: 'text/csv' }), name); }
+    catch (err) { h.toast(err.message, true); }
+  };
+  $('#edKeyCsv').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const note = $('#edKeyNote'); note.hidden = false; note.className = 'wf-note'; note.textContent = 'Reading the file…';
+    try {
+      const form = new FormData(); form.append('file', file);
+      const { rows } = await h.api('/api/v1/tables/read', { method: 'POST', body: form });
+      const r = readKeyTable(rows, fake(), sets(), fmt().questions);
+      if (r.count > rules.length) { resize(r.count); $('#edQuestions').value = draft.questions; }
+      let filled = 0;
+      for (const row of r.rows) {
+        const q = row.q - 1; if (q >= rules.length) continue;
+        for (const [s, a] of Object.entries(row.answers)) { keyOf(s)[q] = a; if (a != null) filled++; }
+        if (row.marks != null) rules[q].marks = row.marks;
+        if (row.negative != null) rules[q].negative = row.negative;
+        if (row.subject != null) rules[q].subject = row.subject;
+        if (row.cancelled != null) rules[q].cancelled = row.cancelled;
+      }
+      flagged = new Set(r.rows.filter(x => Object.values(x.answers).some(a => a == null) && !rules[x.q - 1]?.cancelled).map(x => x.q));
+      set = Object.keys(r.rows[0]?.answers || { A: 1 })[0] || 'A';
+      drawSets(); drawRows(); drawSubjects(); markDirty();
+      note.className = 'wf-note ' + (flagged.size || r.problems.length ? 'warn' : 'ok');
+      note.innerHTML = `${icon(flagged.size || r.problems.length ? 'alert' : 'check')} Filled ${filled} answers for ${r.rows.length} questions from ${h.esc(file.name)}.` +
+        (flagged.size ? ` No answer for question ${ranges([...flagged].sort((a, b) => a - b))}.` : ' Check them, then save.') + (r.problems.length ? ' ' + h.esc(r.problems.slice(0, 3).join(' ')) : '');
+    } catch (err) { note.className = 'wf-note error'; note.textContent = err.message; }
+  };
   return () => dirty;
+}
+
+// Read an answer-key table: question, answer (or answer_A…answer_D), marks, wrong, subject, cancel. Headings may vary.
+function readKeyTable(rows, t, sets, maxQuestions) {
+  const k = v => String(v || '').toLowerCase().replace(/[\s_.\-:#()]+/g, '');
+  const isQ = x => ['q', 'qno', 'question', 'questionno', 'questionnumber', 'que', 'sno', 'srno', 'प्रश्न', 'प्रश्नसंख्या', 'क्रम'].includes(x);
+  let hi = rows.slice(0, 5).findIndex(r => r.some(c => isQ(k(c)) || /^(answer|ans|key|correct|उत्तर)/.test(k(c))));
+  const head = hi >= 0 ? rows[hi].map(k) : [];
+  const col = test => head.findIndex(test);
+  const qCol = hi >= 0 ? col(isQ) : 0;
+  const answerCols = {};
+  for (const s of sets) { const i = col(x => x === 'answer' + s.toLowerCase() || x === 'ans' + s.toLowerCase() || x === 'set' + s.toLowerCase() || x === 'key' + s.toLowerCase()); if (i >= 0) answerCols[s] = i; }
+  if (!Object.keys(answerCols).length) { const i = hi >= 0 ? col(x => /^(answer|ans|key|correct|correctoption|option|उत्तर|सहीउत्तर)/.test(x)) : 1; answerCols[sets[0]] = i >= 0 ? i : (qCol === 0 ? 1 : 0); }
+  const marksCol = col(x => /^(marks?|correctmarks|plus|अंक)$/.test(x)), negCol = col(x => /^(wrong|negative|neg|minus|deduction|negativemarks|wrongmarks|ऋणात्मक)/.test(x));
+  const subjCol = col(x => /^(subject|विषय)$/.test(x)), cancelCol = col(x => /^(cancel|cancelled|canceled|bonus|रद्द)/.test(x));
+  const out = [], problems = [], seen = new Set();
+  const body = rows.slice(hi + 1);
+  body.forEach((r, i) => {
+    const line = hi + 2 + i, get = c => c >= 0 && c < r.length ? String(r[c]).trim() : '';
+    const qText = qCol >= 0 ? get(qCol) : String(i + 1), q = Number(qText);
+    if (!qText && Object.values(answerCols).every(c => !get(c))) return;
+    if (!Number.isInteger(q) || q < 1) { problems.push(`Row ${line}: “${qText}” is not a question number.`); return; }
+    if (q > maxQuestions) { problems.push(`Question ${q} is more than this sheet's ${maxQuestions}.`); return; }
+    if (seen.has(q)) { problems.push(`Question ${q} appears twice; the last row was used.`); }
+    seen.add(q);
+    const answers = {};
+    for (const [s, c] of Object.entries(answerCols)) {
+      const v = get(c), a = parseAnswer(t, v);
+      if (a === undefined) { problems.push(`Q${q}: “${v}” is not an option.`); answers[s] = null; } else answers[s] = a;
+    }
+    const n = c => { const v = get(c); if (v === '') return null; const x = Number(v); if (!(x >= 0)) { problems.push(`Q${q}: “${v}” is not a number.`); return null; } return x; };
+    const cancel = cancelCol >= 0 ? /^(y|yes|true|1|x|✓|हाँ|हां|cancel|cancelled)$/i.test(get(cancelCol)) : null;
+    out.push({ q, answers, marks: marksCol >= 0 ? n(marksCol) : null, negative: negCol >= 0 ? n(negCol) : null, subject: subjCol >= 0 ? get(subjCol) : null, cancelled: cancel });
+  });
+  if (!out.length) throw Error('No questions found. Download the format and fill the answer column.');
+  // A set column left empty in the file is not used.
+  for (const s of Object.keys(answerCols)) if (out.every(x => x.answers[s] == null)) out.forEach(x => delete x.answers[s]);
+  if (out.every(x => !Object.keys(x.answers).length)) throw Error('The answer column is empty. Type 1–5 (or A–E) for each question.');
+  return { rows: out, count: Math.max(...out.map(x => x.q)), problems };
+}
+
+// Save a file made in the page: the desktop app shows a Save dialog, a browser downloads it.
+function saveFile(blob, name) {
+  if (window.pywebview?.api?.save_data) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async () => { try { const r = await window.pywebview.api.save_data(name, String(reader.result).split(',')[1]); if (r?.error) throw Error(r.error); resolve(r); } catch (e) { reject(e); } };
+      reader.onerror = () => reject(Error('Could not prepare the file')); reader.readAsDataURL(blob);
+    });
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Promise.resolve({ saved: true });
 }
 
 // ------------------------------------------------------------------ evaluate

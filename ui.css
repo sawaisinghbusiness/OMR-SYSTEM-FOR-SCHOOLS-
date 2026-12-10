@@ -190,3 +190,41 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .tpl-word .toolbar,.tpl-word-inline .toolbar{display:flex;gap:8px;flex-wrap:wrap}
 .tpl-word-note{margin-top:10px;font-size:12px}
 .tpl-word-inline .panel{border:0;box-shadow:none;border-bottom:1px solid var(--line);border-radius:0!important;margin:0;background:#f7fafc}
+
+/* Answer key: an "All questions" row under the headings fills every row at once. */
+.wf-keygrid{border-collapse:separate;border-spacing:0}
+.wf-keygrid thead tr:first-child th{position:sticky;top:0;z-index:3;height:30px;box-sizing:border-box;background:#f4f7fa}
+.wf-keygrid thead tr.wf-allrow th,.wf-keygrid thead tr.wf-allrow td{position:sticky;top:30px;z-index:3}
+.wf-keygrid thead tr.wf-allrow th,.wf-keygrid thead tr.wf-allrow td{background:#eef5fa;border-bottom:1px solid #d6e2ec;padding-top:6px;padding-bottom:6px}
+.wf-keygrid thead tr.wf-allrow th{color:var(--ink);font-size:12.5px;font-weight:600;text-transform:none;letter-spacing:0}
+.wf-keygrid thead tr.wf-allrow th small{display:inline;margin-left:6px;color:var(--muted);font-weight:400}
+.wf-keygrid thead tr.wf-allrow .wf-cell{background:#fff;border-color:#bcd0e0}
+.wf-keygrid thead tr.wf-allrow .wf-cell::placeholder{color:#9aa8b6;font-style:italic}
+.ed-keyread+.ed-keyread{margin-top:-2px}
+.ed-keyread .quiet{white-space:nowrap}
+@media (max-width:700px){.ed-keyread{flex-wrap:wrap}.ed-keyread>div{flex-basis:calc(100% - 50px)}}
+
+/* Students: add by typing or by file */
+.add-students .add-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:end;margin-bottom:16px}
+.add-students .field-label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);padding:3px;background:#f4f7fa;gap:2px}
+.seg button{background:transparent;color:var(--muted);border:0;box-shadow:none;min-height:34px;padding:6px 14px;border-radius:var(--r-sm);font-weight:500;white-space:nowrap}
+.seg button:hover{background:#e9eff5;color:var(--ink)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,32,54,.12);font-weight:600}
+.manual-grid{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.manual-head,.manual-row{display:grid;grid-template-columns:40px minmax(120px,190px) minmax(0,1fr) 40px;gap:8px;align-items:center;padding:6px 10px}
+.manual-head{background:#f2f6f9;color:#344b65;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;padding-top:8px;padding-bottom:8px}
+.manual-head small{text-transform:none;letter-spacing:0;font-weight:400}
+.manual-row{border-top:1px solid #eef1f5}
+.manual-row input{min-height:36px;padding:6px 10px}
+.manual-n{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.manual-row .m-del{min-height:32px;padding:4px;color:var(--muted);opacity:.6}
+.manual-row .m-del:hover{opacity:1;color:var(--danger)}
+.manual-row .m-del svg{width:16px;height:16px}
+.manual-row .m-err{grid-column:2/-1;font-size:12px}
+.manual-row .m-err:empty{display:none}
+.manual-row.bad .m-roll{border-color:var(--danger)}
+.manual-tip{margin:10px 0 0;font-size:12.5px}
+.add-students .form-actions{justify-content:space-between}
+.import-problems{margin:0;padding-left:18px;font-size:13px}
+@media (max-width:640px){.add-students .add-top{grid-template-columns:1fr}.manual-head,.manual-row{grid-template-columns:28px 1fr 1fr 32px}}
