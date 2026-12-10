@@ -212,7 +212,7 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .seg button:hover{background:#e9eff5;color:var(--ink)}
 .seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,32,54,.12);font-weight:600}
 .manual-grid{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.manual-head,.manual-row{display:grid;grid-template-columns:40px minmax(120px,190px) minmax(0,1fr) 40px;gap:8px;align-items:center;padding:6px 10px}
+.manual-head,.manual-row{display:grid;grid-template-columns:36px minmax(96px,130px) minmax(0,1.2fr) minmax(0,1.2fr) minmax(112px,150px) 36px;gap:8px;align-items:center;padding:6px 10px}
 .manual-head{background:#f2f6f9;color:#344b65;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;padding-top:8px;padding-bottom:8px}
 .manual-head small{text-transform:none;letter-spacing:0;font-weight:400}
 .manual-row{border-top:1px solid #eef1f5}
@@ -227,4 +227,4 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .manual-tip{margin:10px 0 0;font-size:12.5px}
 .add-students .form-actions{justify-content:space-between}
 .import-problems{margin:0;padding-left:18px;font-size:13px}
-@media (max-width:640px){.add-students .add-top{grid-template-columns:1fr}.manual-head,.manual-row{grid-template-columns:28px 1fr 1fr 32px}}
+@media (max-width:900px){.add-students .add-top{grid-template-columns:1fr}.manual-head{display:none}.manual-row{grid-template-columns:28px 1fr 1fr 32px}.manual-row .m-father{grid-column:2}.manual-row .m-mobile{grid-column:3}}

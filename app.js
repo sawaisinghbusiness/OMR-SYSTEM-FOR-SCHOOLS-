@@ -139,20 +139,20 @@ async function students(turn){
         <div class="field"><span class="field-label">How</span><div class="seg" role="group" aria-label="How to add students"><button type="button" data-mode="type" aria-pressed="true">Type in</button><button type="button" data-mode="file" aria-pressed="false">Upload CSV or Excel</button></div></div>
       </div>
       <form id="studentManual" novalidate>
-        <div class="manual-grid"><div class="manual-head"><span>#</span><span>Roll number</span><span>Name <small class="subtle">optional</small></span><span></span></div><div id="manualRows"></div></div>
-        <p class="subtle manual-tip">Enter moves to the next row. To add many at once, copy the roll and name columns from Excel and paste them into the first box.</p>
+        <div class="manual-grid"><div class="manual-head"><span>#</span><span>Roll number</span><span>Name</span><span>Father’s name</span><span>Mobile</span><span></span></div><div id="manualRows"></div></div>
+        <p class="subtle manual-tip">Only the roll number is required. Enter moves to the next box. To add many at once, copy the columns (roll, name, father’s name, mobile) from Excel and paste them into the first box.</p>
         <div class="form-actions"><button type="button" class="quiet" id="manualAdd">Add another row</button><button type="submit" id="manualSave">Save students</button></div>
       </form>
       <form id="studentImport" novalidate hidden>
-        <div class="field"><label for="importFile">Student file</label><input id="importFile" type="file" name="file" accept=".csv,.xlsx,.txt,.tsv"><small>CSV or Excel (.xlsx). A roll number column is enough; names are optional. Headings like “Roll No” and “Student Name” work, Hindi names too.</small></div>
+        <div class="field"><label for="importFile">Student file</label><input id="importFile" type="file" name="file" accept=".csv,.xlsx,.txt,.tsv"><small>CSV or Excel (.xlsx). A roll number column is enough; name, father’s name and mobile are optional. Headings like “Roll No”, “Student Name”, “Father Name” and “Mobile No” work, Hindi names too.</small></div>
         <div id="importPreview" role="status"></div>
         <div class="form-actions"><span></span><button type="submit">Import into batch</button></div>
       </form>
     </div></section>
-  <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect">${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><input type="search" id="studentSearch" class="search" placeholder="Search name or roll" aria-label="Search students in this batch"></div><div id="studentRows"></div></section>`;
+  <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect">${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><input type="search" id="studentSearch" class="search" placeholder="Search roll, name or mobile" aria-label="Search students in this batch"></div><div id="studentRows"></div></section>`;
   function draw(){
-    const q=document.querySelector('#studentSearch').value.toLowerCase(),rows=list.filter(s=>s.batch===current&&(s.roll+' '+s.name).toLowerCase().includes(q));
-    document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Type them in above or upload a CSV or Excel file. Names then show in results.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
+    const q=document.querySelector('#studentSearch').value.toLowerCase(),rows=list.filter(s=>s.batch===current&&(s.roll+' '+s.name+' '+(s.father||'')+' '+(s.mobile||'')).toLowerCase().includes(q));
+    document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Type them in above or upload a CSV or Excel file. Names then show in results.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th>FATHER’S NAME</th><th>MOBILE</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td>${s.father?esc(s.father):'<span class="subtle">—</span>'}</td><td>${s.mobile?esc(s.mobile):'<span class="subtle">—</span>'}</td><td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
   }
   draw();document.querySelector('#studentSearch').oninput=draw;
   // Edit a row in place; existing tests keep the roster they were created with.
@@ -164,18 +164,18 @@ async function students(turn){
     if(e.target.closest('.cancel-student')){draw();return}
     if(e.target.closest('.save-student')){
       const button=e.target.closest('.save-student');button.disabled=true;
-      try{const saved=await api(`/api/v1/students/${student.id}`,{method:'PATCH',body:JSON.stringify({roll:row.querySelector('[name=roll]').value.trim(),name:row.querySelector('[name=name]').value.trim(),batch:row.querySelector('[name=batch]').value})});
+      try{const saved=await api(`/api/v1/students/${student.id}`,{method:'PATCH',body:JSON.stringify({roll:row.querySelector('[name=roll]').value.trim(),name:row.querySelector('[name=name]').value.trim(),father:row.querySelector('[name=father]').value.trim(),mobile:row.querySelector('[name=mobile]').value.trim(),batch:row.querySelector('[name=batch]').value})});
         try{sessionStorage.setItem('omr-student-batch',saved.batch)}catch{}toast('Student updated');render()}
       catch(err){button.disabled=false;row.querySelector('.row-error').textContent=err.message}return}
     if(e.target.closest('.edit-student')){
       row.classList.add('editing');
-      row.innerHTML=`<td><input name="roll" value="${esc(student.roll)}" inputmode="numeric" maxlength="8" aria-label="Roll number"></td><td><input name="name" value="${esc(student.name)}" maxlength="100" placeholder="Name" aria-label="Name"><select name="batch" aria-label="Batch">${batches.map(b=>`<option ${b===student.batch?'selected':''}>${esc(b)}</option>`).join('')}</select><small class="row-error error-text" role="alert"></small></td><td class="row-actions"><button type="button" class="save-student">Save</button><button type="button" class="quiet cancel-student">Cancel</button></td>`;
+      row.innerHTML=`<td><input name="roll" value="${esc(student.roll)}" inputmode="numeric" maxlength="8" aria-label="Roll number"></td><td><input name="name" value="${esc(student.name)}" maxlength="100" placeholder="Name" aria-label="Name"><select name="batch" aria-label="Batch">${batches.map(b=>`<option ${b===student.batch?'selected':''}>${esc(b)}</option>`).join('')}</select><small class="row-error error-text" role="alert"></small></td><td><input name="father" value="${esc(student.father||'')}" maxlength="100" placeholder="Father’s name" aria-label="Father’s name"></td><td><input name="mobile" value="${esc(student.mobile||'')}" maxlength="15" inputmode="tel" placeholder="Mobile" aria-label="Mobile"></td><td class="row-actions"><button type="button" class="save-student">Save</button><button type="button" class="quiet cancel-student">Cancel</button></td>`;
       row.querySelector('[name=name]').focus()}
   });
   document.querySelector('#batchSelect')?.addEventListener('change',e=>{current=e.target.value;try{sessionStorage.setItem('omr-student-batch',current)}catch{}document.querySelector('#studentSearch').value='';draw()});
   const batchInput=document.querySelector('#importBatch');
   mountBatchCombo(batchInput,batches.map(name=>{const people=list.filter(s=>s.batch===name);return {name,count:people.length,digits:[...new Set(people.map(s=>s.roll.length))]}}),()=>{},'importBatchOpt');
-  document.querySelector('#csvFormat').onclick=e=>{e.preventDefault();if(config.desktop){download('/api/v1/students/format.csv','students-format.csv');return}triggerDownload(new Blob(['\ufeffroll_number,name\r\n11159347,Asha Sharma\r\n11159348,\r\n'],{type:'text/csv'}),'students-format.csv')};
+  document.querySelector('#csvFormat').onclick=e=>{e.preventDefault();if(config.desktop){download('/api/v1/students/format.csv','students-format.csv');return}triggerDownload(new Blob(['\ufeffroll_number,name,father_name,mobile\r\n11159347,Asha Sharma,Ramesh Sharma,9876543210\r\n11159348,,,\r\n'],{type:'text/csv'}),'students-format.csv')};
   const batchName=()=>{const b=batchInput.value.trim().replace(/\s+/g,' ');if(!b){batchInput.focus();throw Error('Enter the batch name first.')}return b};
   const done=(result,batch)=>{try{sessionStorage.setItem('omr-student-batch',result.batch||batch)}catch{}toast(`${result.batch||batch}: ${result.added} added${result.updated?`, ${result.updated} updated`:''}`);render()};
   // Two ways in: type rows by hand, or upload a file.
@@ -183,42 +183,43 @@ async function students(turn){
   const setMode=m=>{mode=m;document.querySelectorAll('.add-students .seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));document.querySelector('#studentManual').hidden=m!=='type';document.querySelector('#studentImport').hidden=m!=='file';try{sessionStorage.setItem('omr-add-mode',m)}catch{}};
   document.querySelector('.add-students .seg').onclick=e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode)};setMode(mode);
   // Typed rows.
-  let typed=[{roll:'',name:''},{roll:'',name:''},{roll:'',name:''}];
+  const blankRow=()=>({roll:'',name:'',father:'',mobile:''});let typed=[blankRow(),blankRow(),blankRow()];
   const rowsBox=document.querySelector('#manualRows'),saveButton=document.querySelector('#manualSave');
   function problems(){
     const out={},seen={};
-    typed.forEach((r,i)=>{if(!r.roll&&!r.name)return;if(!r.roll)out[i]='Enter the roll number';else if(!/^\d{4,8}$/.test(r.roll))out[i]='4 to 8 digits';else if(r.roll in seen)out[i]=`Same as row ${seen[r.roll]+1}`;else seen[r.roll]=i});
+    typed.forEach((r,i)=>{if(!r.roll&&!r.name&&!r.father&&!r.mobile)return;const m=r.mobile.replace(/[\s\-()]/g,'');if(m&&!/^(\+?91)?0?\d{10}$/.test(m))out[i]='Mobile number should have 10 digits';if(!r.roll)out[i]='Enter the roll number';else if(!/^\d{4,8}$/.test(r.roll))out[i]='4 to 8 digits';else if(r.roll in seen)out[i]=`Same as row ${seen[r.roll]+1}`;else seen[r.roll]=i});
     return out;
   }
   function count(){const n=typed.filter(r=>r.roll).length;saveButton.textContent=n?`Save ${n} student${n===1?'':'s'}`:'Save students'}
   function drawTyped(focus){
-    rowsBox.innerHTML=typed.map((r,i)=>`<div class="manual-row" data-i="${i}"><span class="manual-n">${i+1}</span><input class="m-roll" value="${esc(r.roll)}" inputmode="numeric" maxlength="8" placeholder="e.g. 10001" aria-label="Row ${i+1} roll number"><input class="m-name" value="${esc(r.name)}" maxlength="100" placeholder="Student name" aria-label="Row ${i+1} name"><button type="button" class="quiet m-del" aria-label="Remove row ${i+1}">${svg('x')}</button><small class="m-err error-text"></small></div>`).join('');
+    rowsBox.innerHTML=typed.map((r,i)=>`<div class="manual-row" data-i="${i}"><span class="manual-n">${i+1}</span><input class="m-roll" value="${esc(r.roll)}" inputmode="numeric" maxlength="8" placeholder="e.g. 10001" aria-label="Row ${i+1} roll number"><input class="m-name" value="${esc(r.name)}" maxlength="100" placeholder="Student name" aria-label="Row ${i+1} name"><input class="m-father" value="${esc(r.father)}" maxlength="100" placeholder="Father’s name" aria-label="Row ${i+1} father’s name"><input class="m-mobile" value="${esc(r.mobile)}" maxlength="15" inputmode="tel" placeholder="10-digit mobile" aria-label="Row ${i+1} mobile"><button type="button" class="quiet m-del" aria-label="Remove row ${i+1}">${svg('x')}</button><small class="m-err error-text"></small></div>`).join('');
     count();if(focus)rowsBox.querySelector(`[data-i="${focus[0]}"] .${focus[1]}`)?.focus();
   }
   function showProblems(){const p=problems();rowsBox.querySelectorAll('.manual-row').forEach(el=>{const m=p[el.dataset.i]||'';el.querySelector('.m-err').textContent=m;el.classList.toggle('bad',!!m)});return p}
   drawTyped();
-  rowsBox.addEventListener('input',e=>{const el=e.target.closest('.manual-row');if(!el)return;const r=typed[el.dataset.i];if(e.target.classList.contains('m-roll')){e.target.value=e.target.value.replace(/\D/g,'');r.roll=e.target.value}else r.name=e.target.value;count();if(el.classList.contains('bad'))showProblems()});
-  rowsBox.addEventListener('focusout',e=>{if(e.target.classList.contains('m-roll'))showProblems()});
-  rowsBox.addEventListener('click',e=>{const b=e.target.closest('.m-del');if(!b)return;typed.splice(Number(b.closest('.manual-row').dataset.i),1);if(!typed.length)typed.push({roll:'',name:''});drawTyped();showProblems()});
+  rowsBox.addEventListener('input',e=>{const el=e.target.closest('.manual-row');if(!el)return;const r=typed[el.dataset.i];if(e.target.classList.contains('m-roll')){e.target.value=e.target.value.replace(/\D/g,'');r.roll=e.target.value}else if(e.target.classList.contains('m-mobile')){e.target.value=e.target.value.replace(/[^\d+\s-]/g,'');r.mobile=e.target.value}else if(e.target.classList.contains('m-father'))r.father=e.target.value;else r.name=e.target.value;count();if(el.classList.contains('bad'))showProblems()});
+  rowsBox.addEventListener('focusout',e=>{if(e.target.matches('.m-roll,.m-mobile'))showProblems()});
+  rowsBox.addEventListener('click',e=>{const b=e.target.closest('.m-del');if(!b)return;typed.splice(Number(b.closest('.manual-row').dataset.i),1);if(!typed.length)typed.push(blankRow());drawTyped();showProblems()});
   rowsBox.addEventListener('keydown',e=>{
     if(e.key!=='Enter')return;e.preventDefault();const i=Number(e.target.closest('.manual-row').dataset.i);
-    if(e.target.classList.contains('m-roll')){e.target.closest('.manual-row').querySelector('.m-name').focus();return}
-    if(i===typed.length-1)typed.push({roll:'',name:''});drawTyped([i+1,'m-roll']);
+    const order=['m-roll','m-name','m-father','m-mobile'],at=order.findIndex(c=>e.target.classList.contains(c));
+    if(at<order.length-1){e.target.closest('.manual-row').querySelector('.'+order[at+1]).focus();return}
+    if(i===typed.length-1)typed.push(blankRow());drawTyped([i+1,'m-roll']);
   });
   // Paste two columns from Excel or Sheets: one student per line.
   rowsBox.addEventListener('paste',e=>{
     const text=(e.clipboardData||window.clipboardData).getData('text');if(!/[\r\n\t]/.test(text.trim()))return;
     e.preventDefault();const start=Number(e.target.closest('.manual-row').dataset.i);
     const lines=text.split(/\r?\n/).map(l=>l.split(/\t|,|;/).map(c=>c.trim())).filter(c=>c.some(Boolean));
-    const got=lines.map(c=>{const ri=c.findIndex(x=>/^\d{4,8}(\.0+)?$/.test(x));return ri<0?null:{roll:c[ri].replace(/\.0+$/,''),name:c.filter((x,j)=>j!==ri&&/[^\d\s.]/.test(x))[0]||''}}).filter(Boolean);
+    const got=lines.map(c=>{const ri=c.findIndex(x=>/^\d{4,8}(\.0+)?$/.test(x));if(ri<0)return null;const rest=c.filter((x,j)=>j!==ri),words=rest.filter(x=>/[^\d\s.+()-]/.test(x)),phone=rest.find(x=>/^[+\d\s()-]{10,}$/.test(x)&&x.replace(/\D/g,'').length>=10)||'';return {roll:c[ri].replace(/\.0+$/,''),name:words[0]||'',father:words[1]||'',mobile:phone.replace(/\.0+$/,'')}}).filter(Boolean);
     if(!got.length){toast('No roll numbers found in what you pasted',true);return}
-    typed.splice(start,got.length,...got);typed=typed.filter((r,i)=>r.roll||r.name||i===typed.length-1);if(typed.at(-1).roll)typed.push({roll:'',name:''});
+    typed.splice(start,got.length,...got);typed=typed.filter((r,i)=>r.roll||r.name||r.father||r.mobile||i===typed.length-1);if(typed.at(-1).roll)typed.push(blankRow());
     drawTyped([typed.length-1,'m-roll']);showProblems();toast(`${got.length} students pasted`);
   });
-  document.querySelector('#manualAdd').onclick=()=>{typed.push({roll:'',name:''});drawTyped([typed.length-1,'m-roll'])};
+  document.querySelector('#manualAdd').onclick=()=>{typed.push(blankRow());drawTyped([typed.length-1,'m-roll'])};
   document.querySelector('#studentManual').onsubmit=e=>{e.preventDefault();busy(e.currentTarget,async()=>{
     const batch=batchName();const p=showProblems();if(Object.keys(p).length)throw Error('Fix the highlighted rows first.');
-    const students=typed.filter(r=>r.roll).map(r=>({roll:r.roll,name:r.name.trim()}));if(!students.length)throw Error('Enter at least one roll number.');
+    const students=typed.filter(r=>r.roll).map(r=>({roll:r.roll,name:r.name.trim(),father:r.father.trim(),mobile:r.mobile.trim()}));if(!students.length)throw Error('Enter at least one roll number.');
     done(await api('/api/v1/students',{method:'POST',body:JSON.stringify({batch,students})}),batch);
   })};
   // A file is read on the computer first, so mistakes show before anything is saved.
@@ -228,7 +229,7 @@ async function students(turn){
     preview.innerHTML='<p class="subtle">Reading the file…</p>';
     try{
       const data=new FormData();data.append('file',file);const r=await api('/api/v1/students/import/preview',{method:'POST',body:data});checked=r;
-      preview.innerHTML=`<div class="import-preview" data-ok="${!r.problem_count}"><p><strong>${r.count} students</strong> in ${esc(file.name)} · ${r.digits.join('/')}-digit rolls${r.without_names?` · ${r.without_names} without names`:''}<br><small class="subtle">Roll numbers from “${esc(r.columns.roll)}”${r.columns.name?`, names from “${esc(r.columns.name)}”`:', no name column found'}</small></p>${r.problem_count?`<ul class="error-text import-problems">${r.problems.map(x=>`<li>${esc(x)}</li>`).join('')}${r.problem_count>r.problems.length?`<li>and ${r.problem_count-r.problems.length} more</li>`:''}</ul>`:''}<div class="table-scroll"><table><thead><tr><th>ROLL NUMBER</th><th>NAME</th></tr></thead><tbody>${r.rows.slice(0,4).map(x=>`<tr><td>${esc(x.roll)}</td><td>${x.name?esc(x.name):'<span class="subtle">—</span>'}</td></tr>`).join('')}</tbody></table></div>${r.count>4?`<small class="subtle">and ${r.count-4} more</small>`:''}</div>`;
+      preview.innerHTML=`<div class="import-preview" data-ok="${!r.problem_count}"><p><strong>${r.count} students</strong> in ${esc(file.name)} · ${r.digits.join('/')}-digit rolls${r.without_names?` · ${r.without_names} without names`:''}<br><small class="subtle">Roll numbers from “${esc(r.columns.roll)}”${r.columns.name?`, names from “${esc(r.columns.name)}”`:', no name column found'}${r.columns.father?`, father’s names from “${esc(r.columns.father)}”`:''}${r.columns.mobile?`, mobiles from “${esc(r.columns.mobile)}”`:''}</small></p>${r.problem_count?`<ul class="error-text import-problems">${r.problems.map(x=>`<li>${esc(x)}</li>`).join('')}${r.problem_count>r.problems.length?`<li>and ${r.problem_count-r.problems.length} more</li>`:''}</ul>`:''}<div class="table-scroll"><table><thead><tr><th>ROLL NUMBER</th><th>NAME</th>${r.columns.father?'<th>FATHER’S NAME</th>':''}${r.columns.mobile?'<th>MOBILE</th>':''}</tr></thead><tbody>${r.rows.slice(0,4).map(x=>`<tr><td>${esc(x.roll)}</td><td>${x.name?esc(x.name):'<span class="subtle">—</span>'}</td>${r.columns.father?`<td>${x.father?esc(x.father):'<span class="subtle">—</span>'}</td>`:''}${r.columns.mobile?`<td>${x.mobile?esc(x.mobile):'<span class="subtle">—</span>'}</td>`:''}</tr>`).join('')}</tbody></table></div>${r.count>4?`<small class="subtle">and ${r.count-4} more</small>`:''}</div>`;
     }catch(err){preview.innerHTML=`<div class="import-preview" data-ok="false"><p class="error-text">${esc(err.message)}</p></div>`}
     revealContent(preview);
   };
