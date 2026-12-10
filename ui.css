@@ -228,3 +228,15 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .add-students .form-actions{justify-content:space-between}
 .import-problems{margin:0;padding-left:18px;font-size:13px}
 @media (max-width:900px){.add-students .add-top{grid-template-columns:1fr}.manual-head{display:none}.manual-row{grid-template-columns:28px 1fr 1fr 32px}.manual-row .m-father{grid-column:2}.manual-row .m-mobile{grid-column:3}}
+
+/* Student register: compact rows, columns sized to what they hold */
+.student-table{table-layout:auto}
+.student-table th,.student-table td{padding:7px 14px;line-height:1.35}
+.student-table thead th{padding-top:9px;padding-bottom:9px}
+.student-table td:first-child,.student-table th:first-child{width:110px;font-variant-numeric:tabular-nums}
+.student-table td:nth-child(4),.student-table th:nth-child(4){width:130px;font-variant-numeric:tabular-nums}
+.student-table .row-actions button{min-height:28px;padding:3px 8px}
+.student-table tr.editing td{padding-top:6px;padding-bottom:6px}
+.student-table tr.editing input,.student-table tr.editing select{min-height:32px;padding:5px 9px}
+.student-table td:nth-child(2),.student-table th:nth-child(2){width:30%}
+.import-preview th,.import-preview td{padding:6px 14px}
