@@ -240,3 +240,11 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .student-table tr.editing input,.student-table tr.editing select{min-height:32px;padding:5px 9px}
 .student-table td:nth-child(2),.student-table th:nth-child(2){width:30%}
 .import-preview th,.import-preview td{padding:6px 14px}
+
+/* Read answer sheets: search box beside the filters */
+.wf-sheetlist .wf-card-head{flex-wrap:wrap;gap:10px}
+.wf-search{position:relative;order:3;flex:1 1 100%}
+.wf-search span{position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex;color:var(--muted);pointer-events:none}
+.wf-search svg{width:15px;height:15px}
+.wf-search input{width:100%;min-height:36px;padding:6px 10px 6px 32px;font-size:13.5px}
+.wf-empty-row{text-align:center;padding:22px 10px!important}

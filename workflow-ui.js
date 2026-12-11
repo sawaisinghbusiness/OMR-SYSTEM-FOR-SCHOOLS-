@@ -473,6 +473,7 @@ export async function evaluateScreen(main, id, h) {
   <div class="wf-evalgrid">
     <section class="wf-card wf-sheetlist">
       <div class="wf-card-head"><div class="wf-filters" id="evFilters"></div>
+        <div class="wf-search"><span aria-hidden="true">${icon('search')}</span><input type="search" id="evSearch" placeholder="Search by roll number, name, file or T.NO" aria-label="Search answer sheets"></div>
         <div class="wf-row-actions"><button type="button" class="quiet" id="evClear">New evaluation</button><button type="button" class="secondary" id="evCsv">${icon('download')} Export CSV</button></div></div>
       <div class="wf-table-scroll"><table class="wf-table"><thead><tr><th>#</th><th>File</th><th>Roll No</th><th>T.NO</th><th>Marks</th><th>Status</th><th>Problem</th></tr></thead><tbody id="evRows"></tbody></table></div>
     </section>
@@ -493,11 +494,14 @@ export async function evaluateScreen(main, id, h) {
     const all = rows(); const count = k => all.filter(r => r.status === k).length;
     const tabs = [['all', 'All', all.length], ['review', 'Need correction', count('review')], ['ready', 'Read', count('ready')], ['failed', 'Failed', count('failed')]];
     $('#evFilters').innerHTML = tabs.map(([k, l, n]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${l} <b>${n}</b></button>`).join('');
-    const list = filter === 'all' ? all : all.filter(r => r.status === filter);
-    $('#evRows').innerHTML = list.map((r, n) => {
+    all.forEach((r, i) => { r.n = i + 1; });
+    const q = ($('#evSearch')?.value || '').trim().toLowerCase();
+    const match = r => !q || [r.name, r.sheet?.roll, r.sheet?.roll?.replace(/^0+/, ''), r.sheet?.name, r.sheet?.test_code].some(v => v && String(v).toLowerCase().includes(q));
+    const list = (filter === 'all' ? all : all.filter(r => r.status === filter)).filter(match);
+    $('#evRows').innerHTML = !list.length && q ? `<tr><td colspan="7" class="wf-muted wf-empty-row">No sheet matches “${h.esc(q)}”.</td></tr>` : list.map((r) => {
       const s = r.sheet;
       const problem = s ? (s.problems.length ? `<button type="button" class="wf-link" data-fix="${s.id}">${h.esc(s.problems[0])}${s.problems.length > 1 ? ` +${s.problems.length - 1}` : ''}</button>` : `<button type="button" class="wf-link quiet-link" data-fix="${s.id}">View</button>`) : h.esc(r.error || '');
-      return `<tr data-key="${r.key}" class="${selected === r.key ? 'selected' : ''} st-${r.status}"><td>${n + 1}</td><td class="wf-file-cell" title="${h.esc(r.name)}">${h.esc(r.name)}</td><td>${h.esc(s?.roll || '')}</td><td>${h.esc(s?.test_code || '')}</td><td>${s?.marks != null ? num(s.marks) : ''}</td><td>${statusChip(r.status)}</td><td>${problem}</td></tr>`;
+      return `<tr data-key="${r.key}" class="${selected === r.key ? 'selected' : ''} st-${r.status}"><td>${r.n}</td><td class="wf-file-cell" title="${h.esc(r.name)}">${h.esc(r.name)}</td><td>${h.esc(s?.roll || '')}</td><td>${h.esc(s?.test_code || '')}</td><td>${s?.marks != null ? num(s.marks) : ''}</td><td>${statusChip(r.status)}</td><td>${problem}</td></tr>`;
     }).join('') || `<tr><td colspan="7" class="wf-muted wf-center">${files.length || sheets.length ? 'Nothing in this view.' : 'Choose the folder that has the scanned OMR sheets.'}</td></tr>`;
     $('#evStart').disabled = !rows().some(r => r.kind === 'file' && ['waiting', 'failed'].includes(r.status)) || !!evalRun;
   }
@@ -566,6 +570,7 @@ export async function evaluateScreen(main, id, h) {
   };
   $('#evStart').onclick = run;
   $('#evStop').onclick = () => { if (evalRun) { evalRun.stop = true; $('#evNow').textContent = 'Stopping after this file…'; } };
+  $('#evSearch').oninput = () => draw();
   $('#evFilters').onclick = e => { const b = e.target.closest('[data-filter]'); if (b) { filter = b.dataset.filter; draw(); } };
   $('#evPage').addEventListener('click', e => {
     const fix = e.target.closest('[data-fix]'); if (fix) { e.stopPropagation(); openCorrection(fix.dataset.fix); return; }
