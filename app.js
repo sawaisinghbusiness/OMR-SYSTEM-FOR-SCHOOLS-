@@ -3,8 +3,8 @@ import {desktopContext,activationScreen,workspaceScreen,mountFolderIntake} from 
 import {templateScreens,templateOptions} from './templates-ui.js';
 import {homeScreen,editorScreen,evaluateScreen,reportsScreen,stopEvaluation,testsScreen} from './workflow-ui.js';
 import {svg} from './icons.js';
-const NAV_ICONS={home:'home',edit:'edit',evaluate:'evaluate',reports:'reports',students:'students',templates:'sheets',connection:'workspace'};
-const PAGE_TITLES={home:'Home',edit:'Tests',tests:'Tests',test:'Tests',new:'Tests',evaluate:'Evaluate',reports:'Reports',students:'Students',templates:'OMR sheets',connection:'Workspace',scanner:'Scanner'};
+const NAV_ICONS={home:'home',edit:'edit',evaluate:'evaluate',reports:'reports',students:'students',templates:'sheets',connection:'workspace',settings:'key'};
+const PAGE_TITLES={home:'Home',edit:'Tests',tests:'Tests',test:'Tests',new:'Tests',evaluate:'Evaluate',reports:'Reports',students:'Students',templates:'OMR sheets',connection:'Workspace',settings:'Settings',scanner:'Scanner'};
 document.querySelectorAll('[data-nav]').forEach(a=>{a.querySelector('.nav-ico').innerHTML=svg(NAV_ICONS[a.dataset.nav]||'file')});
 {const toggle=document.querySelector('#navToggle');
  const apply=c=>{document.body.classList.toggle('nav-collapsed',c);toggle.innerHTML=svg(c?'expand':'collapse');toggle.setAttribute('aria-expanded',String(!c));toggle.setAttribute('aria-label',c?'Show menu':'Collapse menu')};
@@ -13,7 +13,7 @@ document.querySelectorAll('[data-nav]').forEach(a=>{a.querySelector('.nav-ico').
 const config={...window.OMR_CONFIG};
 config.apiUrl=sessionStorage.getItem('omr-api')||config.apiUrl;
 let keyPreviewUrl=null,uploadsInFlight=false;
-let token=sessionStorage.getItem('omr-session')||'',revision=0,poll=null,activeTest=null,imageUrl=null;
+let desktopToken='',token=sessionStorage.getItem('omr-session')||'',revision=0,poll=null,activeTest=null,imageUrl=null;
 const main=document.querySelector('main'),dialog=document.querySelector('#sheetDialog');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=v=>new Date(v+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
@@ -25,10 +25,11 @@ const issueLabel=i=>({roll_unclear:'Roll number is unclear',test_code_unclear:kv
 
 async function currentToken(){return window.OMR_GET_TOKEN?await window.OMR_GET_TOKEN():token}
 async function api(path,options={}){
-  const headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+await currentToken());
+  const headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+(path.startsWith('/desktop/')&&!token?desktopToken:await currentToken()));
   if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json');
   let response;
   try{response=await fetch(config.apiUrl+path,{...options,headers})}catch{throw Error('API is unreachable. Check the backend address and whether the server is running.')}
+  if(!response.ok&&response.status===401&&config.desktop&&token&&!path.startsWith('/api/v1/login')){forgetSession();setTimeout(render)}
   if(!response.ok){let error;try{error=await response.json()}catch{}
     const detail=error?.detail;
     const failure=Error(Array.isArray(detail)?detail.map(x=>x.msg).join('; '):detail&&typeof detail==='object'?detail.message||'Request failed':detail||`Request failed (${response.status})`);failure.detail=detail;throw failure;
@@ -64,7 +65,7 @@ function animateNavigation(route){
 }
 
 async function render(){
-  if(config.desktop){try{const ctx=await desktopContext();token=ctx.token;config.apiUrl=ctx.apiUrl;sessionStorage.removeItem('omr-api')}catch(e){main.innerHTML='<div class=empty><h1>Opening your local workspace…</h1><p>'+esc(e.message)+'</p></div>';return}}
+  if(config.desktop){try{const ctx=await desktopContext();desktopToken=ctx.desktopToken||ctx.token||'';config.apiUrl=ctx.apiUrl;sessionStorage.removeItem('omr-api')}catch(e){main.innerHTML='<div class=empty><h1>Opening your local workspace…</h1><p>'+esc(e.message)+'</p></div>';return}}
   const turn=++revision;if(keyPreviewUrl){URL.revokeObjectURL(keyPreviewUrl);keyPreviewUrl=null}clearInterval(poll);poll=null;
   {const [r,a,b]=location.hash.slice(1).split('/');
    if(r==='new'){location.replace('#edit/new'+(a==='kv'?':KV-100-AD-8R-1':a==='printed'?':BHASKAR-PRINTED-1':a==='t'&&b?':tpl-'+b:''));return}}
@@ -73,7 +74,10 @@ async function render(){
   document.querySelector('#pageTitle').textContent=PAGE_TITLES[route]||'';document.querySelectorAll('.wf-modal').forEach(d=>d.close());
   document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===(route==='test'||route==='new'||route==='tests'?'edit':route)));
   document.querySelector('#signOut').hidden=!token&&!window.OMR_GET_TOKEN;
-  if(config.desktop){const st=await api('/desktop/status');document.querySelector('#signOut').hidden=true;if(!st.active){activationScreen(main,st,{api,esc,render,toast});return}}
+  document.body.classList.remove('locked');
+  if(config.desktop){const st=await api('/desktop/status');document.querySelector('#signOut').hidden=!token;if(!st.active){document.body.classList.add('locked');activationScreen(main,st,{api,esc,render,toast});return}
+    if(!token){document.body.classList.add('locked');await desktopLogin();return}
+    window.pywebview?.api?.set_session?.(token)}
   if(route==='connection'){if(config.desktop)await workspaceScreen(main,{api,esc,toast});else await localWorkspace();if(turn===revision)animateNavigation(location.hash.slice(1)||'tests');return}
   if(!token&&!window.OMR_GET_TOKEN){login();return}
   main.innerHTML=skeleton();
@@ -90,6 +94,7 @@ async function render(){
     else if(route==='new')await newTest(turn);
     else if(route==='test'&&id)await testPage(id,tab,turn);
     else if(route==='tests')await testsScreen(main,wf);
+    else if(route==='settings')await settingsScreen();
     else await homeScreen(main,wf);
     if(turn===revision)animateNavigation(location.hash.slice(1)||'home');
   }catch(e){if(turn===revision)main.innerHTML=heading('Could not open workspace','Your data has not been changed.')+`<div class="panel"><div class="panel-body"><p class="error" role="alert">${esc(e.message)}</p><div class="toolbar"><button id="retryPage">Try again</button><a class="button secondary" href="#connection">Check connection</a></div></div></div>`;document.querySelector('#retryPage')?.addEventListener('click',render)}
@@ -130,7 +135,7 @@ async function students(turn){
   const batches=[...new Set(list.map(s=>s.batch))].sort((a,b)=>a.localeCompare(b));
   const counts=Object.fromEntries(batches.map(b=>[b,list.filter(s=>s.batch===b).length]));
   let remembered='';try{remembered=sessionStorage.getItem('omr-student-batch')||''}catch{}
-  let current=batches.includes(remembered)?remembered:batches[0]||'';
+  let current=batches.includes(remembered)||remembered==='__all'?remembered:batches[0]||'';
   main.innerHTML=heading('Students','')+
   `<section class="panel add-students"><div class="panel-title"><h2>Add students</h2><a href="#" id="csvFormat" class="subtle-link">Download CSV format</a></div>
     <div class="panel-body">
@@ -149,10 +154,10 @@ async function students(turn){
         <div class="form-actions"><span></span><button type="submit">Import into batch</button></div>
       </form>
     </div></section>
-  <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect">${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><input type="search" id="studentSearch" class="search" placeholder="Search roll, name or mobile" aria-label="Search students in this batch"></div><div id="studentRows"></div></section>`;
+  <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect"><option value="__all" ${current==='__all'?'selected':''}>All students · ${list.length}</option>${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><input type="search" id="studentSearch" class="search" placeholder="Search roll, name or mobile" aria-label="Search students"></div><div id="studentRows"></div></section>`;
   function draw(){
-    const q=document.querySelector('#studentSearch').value.toLowerCase(),rows=list.filter(s=>s.batch===current&&(s.roll+' '+s.name+' '+(s.father||'')+' '+(s.mobile||'')).toLowerCase().includes(q));
-    document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Type them in above or upload a CSV or Excel file. Names then show in results.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th>FATHER’S NAME</th><th>MOBILE</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td>${s.father?esc(s.father):'<span class="subtle">—</span>'}</td><td>${s.mobile?esc(s.mobile):'<span class="subtle">—</span>'}</td><td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
+    const all=current==='__all',q=document.querySelector('#studentSearch').value.toLowerCase(),rows=list.filter(s=>(all||s.batch===current)&&(s.roll+' '+s.name+' '+(s.father||'')+' '+(s.mobile||'')).toLowerCase().includes(q));
+    document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Type them in above or upload a CSV or Excel file. Names then show in results.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th>FATHER’S NAME</th><th>MOBILE</th>${all?'<th>BATCH</th>':''}<th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td>${s.father?esc(s.father):'<span class="subtle">—</span>'}</td><td>${s.mobile?esc(s.mobile):'<span class="subtle">—</span>'}</td>${all?`<td class="batch-cell">${esc(s.batch)}</td>`:''}<td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
   }
   draw();document.querySelector('#studentSearch').oninput=draw;
   // Edit a row in place; existing tests keep the roster they were created with.
@@ -169,7 +174,7 @@ async function students(turn){
       catch(err){button.disabled=false;row.querySelector('.row-error').textContent=err.message}return}
     if(e.target.closest('.edit-student')){
       row.classList.add('editing');
-      row.innerHTML=`<td><input name="roll" value="${esc(student.roll)}" inputmode="numeric" maxlength="8" aria-label="Roll number"></td><td><input name="name" value="${esc(student.name)}" maxlength="100" placeholder="Name" aria-label="Name"><select name="batch" aria-label="Batch">${batches.map(b=>`<option ${b===student.batch?'selected':''}>${esc(b)}</option>`).join('')}</select><small class="row-error error-text" role="alert"></small></td><td><input name="father" value="${esc(student.father||'')}" maxlength="100" placeholder="Father’s name" aria-label="Father’s name"></td><td><input name="mobile" value="${esc(student.mobile||'')}" maxlength="15" inputmode="tel" placeholder="Mobile" aria-label="Mobile"></td><td class="row-actions"><button type="button" class="save-student">Save</button><button type="button" class="quiet cancel-student">Cancel</button></td>`;
+      row.innerHTML=`<td><input name="roll" value="${esc(student.roll)}" inputmode="numeric" maxlength="8" aria-label="Roll number"></td><td><input name="name" value="${esc(student.name)}" maxlength="100" placeholder="Name" aria-label="Name"><select name="batch" aria-label="Batch">${batches.map(b=>`<option ${b===student.batch?'selected':''}>${esc(b)}</option>`).join('')}</select><small class="row-error error-text" role="alert"></small></td><td><input name="father" value="${esc(student.father||'')}" maxlength="100" placeholder="Father’s name" aria-label="Father’s name"></td><td><input name="mobile" value="${esc(student.mobile||'')}" maxlength="15" inputmode="tel" placeholder="Mobile" aria-label="Mobile"></td>${current==='__all'?'<td></td>':''}<td class="row-actions"><button type="button" class="save-student">Save</button><button type="button" class="quiet cancel-student">Cancel</button></td>`;
       row.querySelector('[name=name]').focus()}
   });
   document.querySelector('#batchSelect')?.addEventListener('change',e=>{current=e.target.value;try{sessionStorage.setItem('omr-student-batch',current)}catch{}document.querySelector('#studentSearch').value='';draw()});
@@ -177,7 +182,7 @@ async function students(turn){
   mountBatchCombo(batchInput,batches.map(name=>{const people=list.filter(s=>s.batch===name);return {name,count:people.length,digits:[...new Set(people.map(s=>s.roll.length))]}}),()=>{},'importBatchOpt');
   document.querySelector('#csvFormat').onclick=e=>{e.preventDefault();if(config.desktop){download('/api/v1/students/format.csv','students-format.csv');return}triggerDownload(new Blob(['\ufeffroll_number,name,father_name,mobile\r\n11159347,Asha Sharma,Ramesh Sharma,9876543210\r\n11159348,,,\r\n'],{type:'text/csv'}),'students-format.csv')};
   const batchName=()=>{const b=batchInput.value.trim().replace(/\s+/g,' ');if(!b){batchInput.focus();throw Error('Enter the batch name first.')}return b};
-  const done=(result,batch)=>{try{sessionStorage.setItem('omr-student-batch',result.batch||batch)}catch{}toast(`${result.batch||batch}: ${result.added} added${result.updated?`, ${result.updated} updated`:''}`);render()};
+  const done=(result,batch)=>{try{sessionStorage.setItem('omr-student-batch',result.batch||batch)}catch{}toast(`${result.batch||batch}: ${result.added} added${result.updated?`, ${result.updated} updated`:''}${result.mobile_skipped?` · ${result.mobile_skipped} mobile number${result.mobile_skipped===1?'':'s'} left blank`:''}`);render()};
   // Two ways in: type rows by hand, or upload a file.
   let mode='type';try{mode=sessionStorage.getItem('omr-add-mode')||'type'}catch{}
   const setMode=m=>{mode=m;document.querySelectorAll('.add-students .seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));document.querySelector('#studentManual').hidden=m!=='type';document.querySelector('#studentImport').hidden=m!=='file';try{sessionStorage.setItem('omr-add-mode',m)}catch{}};
@@ -185,9 +190,11 @@ async function students(turn){
   // Typed rows.
   const blankRow=()=>({roll:'',name:'',father:'',mobile:''});let typed=[blankRow(),blankRow(),blankRow()];
   const rowsBox=document.querySelector('#manualRows'),saveButton=document.querySelector('#manualSave');
+  let notes={};
   function problems(){
     const out={},seen={};
-    typed.forEach((r,i)=>{if(!r.roll&&!r.name&&!r.father&&!r.mobile)return;const m=r.mobile.replace(/[\s\-()]/g,'');if(m&&!/^(\+?91)?0?\d{10}$/.test(m))out[i]='Mobile number should have 10 digits';if(!r.roll)out[i]='Enter the roll number';else if(!/^\d{4,8}$/.test(r.roll))out[i]='4 to 8 digits';else if(r.roll in seen)out[i]=`Same as row ${seen[r.roll]+1}`;else seen[r.roll]=i});
+    notes={};
+    typed.forEach((r,i)=>{if(!r.roll&&!r.name&&!r.father&&!r.mobile)return;const m=r.mobile.replace(/[\s\-()]/g,'');if(m&&!/^(\+?91)?0?\d{10}$/.test(m))notes[i]='Mobile is not 10 digits; it will be left blank (mobile is optional)';if(!r.roll)out[i]='Enter the roll number';else if(!/^\d{4,8}$/.test(r.roll))out[i]='4 to 8 digits';else if(r.roll in seen)out[i]=`Same as row ${seen[r.roll]+1}`;else seen[r.roll]=i});
     return out;
   }
   function count(){const n=typed.filter(r=>r.roll).length;saveButton.textContent=n?`Save ${n} student${n===1?'':'s'}`:'Save students'}
@@ -195,10 +202,10 @@ async function students(turn){
     rowsBox.innerHTML=typed.map((r,i)=>`<div class="manual-row" data-i="${i}"><span class="manual-n">${i+1}</span><input class="m-roll" value="${esc(r.roll)}" inputmode="numeric" maxlength="8" placeholder="e.g. 10001" aria-label="Row ${i+1} roll number"><input class="m-name" value="${esc(r.name)}" maxlength="100" placeholder="Student name" aria-label="Row ${i+1} name"><input class="m-father" value="${esc(r.father)}" maxlength="100" placeholder="Father’s name" aria-label="Row ${i+1} father’s name"><input class="m-mobile" value="${esc(r.mobile)}" maxlength="15" inputmode="tel" placeholder="10-digit mobile" aria-label="Row ${i+1} mobile"><button type="button" class="quiet m-del" aria-label="Remove row ${i+1}">${svg('x')}</button><small class="m-err error-text"></small></div>`).join('');
     count();if(focus)rowsBox.querySelector(`[data-i="${focus[0]}"] .${focus[1]}`)?.focus();
   }
-  function showProblems(){const p=problems();rowsBox.querySelectorAll('.manual-row').forEach(el=>{const m=p[el.dataset.i]||'';el.querySelector('.m-err').textContent=m;el.classList.toggle('bad',!!m)});return p}
+  function showProblems(){const p=problems();rowsBox.querySelectorAll('.manual-row').forEach(el=>{const m=p[el.dataset.i]||notes[el.dataset.i]||'';const err=el.querySelector('.m-err');err.textContent=m;err.classList.toggle('soft',!p[el.dataset.i]&&!!m);el.classList.toggle('bad',!!p[el.dataset.i])});return p}
   drawTyped();
   rowsBox.addEventListener('input',e=>{const el=e.target.closest('.manual-row');if(!el)return;const r=typed[el.dataset.i];if(e.target.classList.contains('m-roll')){e.target.value=e.target.value.replace(/\D/g,'');r.roll=e.target.value}else if(e.target.classList.contains('m-mobile')){e.target.value=e.target.value.replace(/[^\d+\s-]/g,'');r.mobile=e.target.value}else if(e.target.classList.contains('m-father'))r.father=e.target.value;else r.name=e.target.value;count();if(el.classList.contains('bad'))showProblems()});
-  rowsBox.addEventListener('focusout',e=>{if(e.target.matches('.m-roll,.m-mobile'))showProblems()});
+  rowsBox.addEventListener('focusout',e=>{if(e.relatedTarget?.closest?.('button'))return;/* a message now would move the button being clicked */if(e.target.matches('.m-roll,.m-mobile'))showProblems()});
   rowsBox.addEventListener('click',e=>{const b=e.target.closest('.m-del');if(!b)return;typed.splice(Number(b.closest('.manual-row').dataset.i),1);if(!typed.length)typed.push(blankRow());drawTyped();showProblems()});
   rowsBox.addEventListener('keydown',e=>{
     if(e.key!=='Enter')return;e.preventDefault();const i=Number(e.target.closest('.manual-row').dataset.i);
@@ -525,7 +532,63 @@ async function reportsPage(turn){const list=await api('/api/v1/tests');if(turn!=
 document.querySelector('#closeSheet').onclick=()=>dialog.close();
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&dialog.open){event.preventDefault();dialog.close()}});
 dialog.addEventListener('close',()=>{if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl=null}});
-document.querySelector('#signOut').onclick=async()=>{await stopScanner();token='';sessionStorage.removeItem('omr-session');location.hash='home';render()};
+document.querySelector('#signOut').onclick=signOut;
+async function signOut(){
+  await stopScanner();
+  if(config.desktop&&token){try{await api('/api/v1/login/logout',{method:'POST'})}catch{}}
+  forgetSession();location.hash='home';render();
+}
+function forgetSession(){token='';sessionStorage.removeItem('omr-session');try{window.pywebview?.api?.set_session?.('')}catch{}}
+
+// Desktop sign-in: the first open after the update creates the login; every open after that asks for it.
+async function desktopLogin(mode){
+  const st=await api('/api/v1/login/status');
+  mode=mode||(st.configured?'signin':'setup');
+  const intro={setup:['Create your login','Set the ID and password that will be asked every time OMR Reader opens. Results stay locked until someone signs in.'],
+    signin:['Sign in','Enter your login ID and password to open the workspace.'],
+    forgot:['Forgot password?','Select this computer’s licence file (the .omrlicense file used to activate OMR Reader). The login is removed and you can create a new one. Tests and results are not changed.']}[mode];
+  main.innerHTML=`<div class="login-wrap"><div class="panel"><div class="panel-body"><img class="login-logo" src="assets/tubexh-logo.png" alt="TubeXH"><h1>${intro[0]}</h1><p>${intro[1]}</p>
+    <form id="desktopLogin" novalidate>${mode==='forgot'
+      ?'<div class="field"><label for="licenceFile">Licence file</label><input id="licenceFile" name="file" type="file" accept=".omrlicense,.json" required></div><button type="submit">Reset login</button>'
+      :`<div class="field"><label for="loginId">Login ID</label><input id="loginId" name="username" autocomplete="username" required maxlength="40" value="${esc(mode==='signin'?st.username:'')}" ${mode==='setup'?'placeholder="e.g. bhaskar"':''}></div>
+        <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" name="password" type="password" autocomplete="${mode==='setup'?'new-password':'current-password'}" required maxlength="128"></div>
+        ${mode==='setup'?'<div class="field"><label for="loginConfirm">Password again</label><input id="loginConfirm" name="confirm" type="password" autocomplete="new-password" required maxlength="128"></div>':''}
+        <button type="submit">${mode==='setup'?'Create login and open':'Sign in'}</button>`}</form>
+    <p class="login-alt">${mode==='signin'?'<a href="#" id="forgotLogin">Forgot password?</a>':mode==='forgot'?'<a href="#" id="backLogin">Back to sign in</a>':''}</p></div></div></div>`;
+  const form=document.querySelector('#desktopLogin');
+  (form.querySelector(mode==='signin'&&st.username?'#loginPassword':'input')||{}).focus?.();
+  document.querySelector('#forgotLogin')?.addEventListener('click',e=>{e.preventDefault();desktopLogin('forgot')});
+  document.querySelector('#backLogin')?.addEventListener('click',e=>{e.preventDefault();desktopLogin()});
+  form.onsubmit=e=>{e.preventDefault();busy(form,async()=>{
+    const f=new FormData(form);
+    if(mode==='forgot'){if(!f.get('file')?.size)throw Error('Select the licence file.');await api('/api/v1/login/reset',{method:'POST',body:f});toast('Login removed. Create a new one.');return desktopLogin('setup')}
+    if(mode==='setup'&&f.get('password')!==f.get('confirm'))throw Error('The two passwords do not match.');
+    const r=await api(mode==='setup'?'/api/v1/login/setup':'/api/v1/login',{method:'POST',body:JSON.stringify({username:f.get('username').trim(),password:f.get('password')})});
+    token=r.token;sessionStorage.setItem('omr-session',token);try{await window.pywebview?.api?.set_session?.(token)}catch{}
+    if(mode==='setup')toast('Login created. Use it every time you open OMR Reader.');
+    render();
+  })};
+}
+
+async function settingsScreen(){
+  if(!config.desktop){main.innerHTML=heading('Settings','')+'<div class="panel"><div class="panel-body"><p class="subtle">Login settings are available in the installed desktop app.</p></div></div>';return}
+  const st=await api('/api/v1/login/status');
+  main.innerHTML=heading('Settings','')+`<section class="panel settings-panel"><div class="panel-title"><h2>Login</h2></div><div class="panel-body">
+    <form id="passwordForm" novalidate><div class="form-grid">
+      <div class="field full"><label for="setId">Login ID</label><input id="setId" name="username" value="${esc(st.username)}" required maxlength="40" autocomplete="username"></div>
+      <div class="field"><label for="setPassword">New password</label><input id="setPassword" name="password" type="password" required maxlength="128" autocomplete="new-password"></div>
+      <div class="field"><label for="setConfirm">New password again</label><input id="setConfirm" name="confirm" type="password" required maxlength="128" autocomplete="new-password"></div>
+    </div><p class="subtle settings-note">You are signed in, so the current password is not needed. Anyone else signed in on this computer will have to sign in again.</p>
+    <div class="form-actions"><button type="button" class="secondary" id="settingsSignOut">Log out</button><button type="submit">Save new password</button></div></form>
+  </div></section>`;
+  document.querySelector('#settingsSignOut').onclick=signOut;
+  const form=document.querySelector('#passwordForm');
+  form.onsubmit=e=>{e.preventDefault();busy(form,async()=>{
+    const f=new FormData(form);if(f.get('password')!==f.get('confirm'))throw Error('The two passwords do not match.');
+    await api('/api/v1/login/password',{method:'POST',body:JSON.stringify({username:f.get('username').trim(),password:f.get('password'),confirm:f.get('confirm')})});
+    form.reset();document.querySelector('#setId').value=f.get('username').trim();toast('Password changed');
+  })};
+}
 addEventListener('beforeunload',event=>{if(uploadsInFlight){event.preventDefault();event.returnValue=''}});
 addEventListener('hashchange',render);render();
 

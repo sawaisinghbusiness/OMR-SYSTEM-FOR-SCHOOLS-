@@ -248,3 +248,12 @@ body:has(.ed-footer) #notice{bottom:74px!important}
 .wf-search svg{width:15px;height:15px}
 .wf-search input{width:100%;min-height:36px;padding:6px 10px 6px 32px;font-size:13.5px}
 .wf-empty-row{text-align:center;padding:22px 10px!important}
+
+/* Signed out: only the sign-in card, no menu */
+body.locked .sidebar,body.locked .topbar{display:none!important}
+body.locked .workspace{margin-left:0!important;width:100%!important}
+.login-wrap .login-alt{margin:14px 0 0;text-align:center;font-size:13px}
+.login-wrap .login-alt:empty{display:none}
+.settings-panel{max-width:720px}
+.settings-note{margin-top:14px;font-size:12.5px}
+.manual-row .m-err.soft{color:#8a5a00}
