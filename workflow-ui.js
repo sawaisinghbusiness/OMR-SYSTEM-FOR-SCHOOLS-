@@ -3,7 +3,7 @@
 
 import { svg } from './icons.js';
 const ICON_NAMES = { plus: 'plus', edit: 'edit', scan: 'evaluate', report: 'reports', students: 'students', sheet: 'sheets', folder: 'folder', play: 'play',
-  check: 'check', alert: 'alert', x: 'x', download: 'download', arrow: 'arrow', zoomIn: 'zoomIn', zoomOut: 'zoomOut', newTest: 'newTest', key: 'key', trash: 'trash', copy: 'copy', save: 'save', upload: 'upload' };
+  check: 'check', alert: 'alert', x: 'x', download: 'download', arrow: 'arrow', zoomIn: 'zoomIn', zoomOut: 'zoomOut', newTest: 'newTest', key: 'key', trash: 'trash', copy: 'copy', save: 'save', upload: 'upload', database: 'database' };
 export const icon = (name, cls = '') => svg(ICON_NAMES[name] || name, cls);
 
 const FORMATS = [
@@ -58,38 +58,78 @@ function confirmBox(title, text, okLabel = 'Continue', danger = false) {
 
 // ---------------------------------------------------------------------- home
 export async function homeScreen(main, h) {
-  const tests = await h.api('/api/v1/tests');
+  const [tests, students, st] = await Promise.all([
+    h.api('/api/v1/tests'), h.api('/api/v1/students').catch(() => []),
+    h.config?.desktop ? h.api('/desktop/status').catch(() => null) : Promise.resolve(null)]);
+  if (!h.current()) return;
   const sheets = tests.reduce((n, t) => n + (t.sheets || 0), 0);
   const review = tests.reduce((n, t) => n + (t.review || 0), 0);
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const flow = [
-    { href: '#edit/new', icon: 'newTest', tone: 'blue', step: '01', title: 'New test', text: 'Name, answer key and marks. Read the key straight from a filled OMR.' },
-    { href: '#evaluate', icon: 'scan', tone: 'teal', step: '02', title: 'Evaluate sheets', text: 'Pick the scan folder. Every sheet is read and checked one by one.' },
-    { href: '#reports', icon: 'report', tone: 'coral', step: '03', title: 'Reports', text: 'Mark list, subject-wise and right/wrong counts with names and rank.' },
-  ];
-  const more = [
-    { href: '#tests', icon: 'edit', tone: 'pink', title: 'All tests', text: 'Open, edit or delete a saved test' },
-    { href: '#students', icon: 'students', tone: 'blue', title: 'Students', text: 'Roll numbers and names for reports' },
-    { href: '#templates', icon: 'sheet', tone: 'teal', title: 'OMR sheets', text: 'Print or download blank answer sheets' },
-  ];
+  const checked = tests.filter(t => t.sheets).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const latest = checked[0];
+  const batches = Object.entries(students.reduce((m, s) => (m[s.batch] = (m[s.batch] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
+  const institute = st?.institute || 'OMR Reader';
+  const now = new Date();
+  const hindiDate = now.toLocaleDateString('hi-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const engDate = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  const fixList = tests.filter(t => t.review);
+  // A row of OMR bubbles, one filled per question, as the banner's signature.
+  const bubbles = 'ABCDABCDBCADCABD'.split('').map((c, i) => `<span class="${'1011001010110100'[i] === '1' ? 'on' : ''}">${c}</span>`).join('');
+  const stat = (n, label, cls = '', href = '') => `<${href ? `a href="${href}"` : 'div'} class="hm-num ${cls}"><b>${Number(n).toLocaleString('en-IN')}</b><span>${label}</span></${href ? 'a' : 'div'}>`;
   main.innerHTML = `
-  <section class="wf-hero">
-    <div><p class="wf-eyebrow">${greet}</p><h1>What are we checking today?</h1></div>
-    <dl class="wf-stats"><div><dt>Tests</dt><dd>${tests.length}</dd></div><div><dt>Sheets read</dt><dd>${sheets}</dd></div><div class="${review ? 'warn' : ''}"><dt>Need correction</dt><dd>${review}</dd></div></dl>
+  <section class="hm-board">
+    <div class="hm-board-main">
+      <p class="hm-date"><span>${h.esc(hindiDate)}</span><span class="hm-date-en">${h.esc(engDate)}</span></p>
+      <h1>${h.esc(institute)}</h1>
+      <p class="hm-sub">OMR checking desk · ${tests.length ? `${tests.length} test${tests.length === 1 ? '' : 's'} so far` : 'ready for your first test'}</p>
+      <div class="hm-cta"><a class="hm-btn hm-btn-hot" href="#edit/new">${icon('plus')}New test</a><a class="hm-btn" href="#evaluate">${icon('scan')}Check OMR sheets</a><a class="hm-btn hm-btn-line" href="#reports">${icon('report')}Reports</a></div>
+    </div>
+    <div class="hm-scores">
+      ${stat(sheets, 'Sheets checked')}${stat(students.length, 'Students', '', '#students')}${stat(tests.length, 'Tests', '', '#tests')}${stat(review, 'Need correction', review ? 'hot' : '', review && fixList[0] ? '#evaluate/' + fixList[0].id : '')}
+    </div>
+    <div class="hm-bubbles" aria-hidden="true">${bubbles}</div>
   </section>
-  <nav class="wf-flow" aria-label="Main steps">${flow.map(f => `
-    <a class="wf-tile tone-${f.tone}" href="${f.href}"><span class="wf-step">${f.step}</span><span class="wf-tile-icon">${icon(f.icon)}</span><strong>${f.title}</strong><span>${f.text}</span><span class="wf-go">${icon('arrow')}</span></a>`).join('')}
-  </nav>
-  <nav class="wf-more" aria-label="More">${more.map(f => `
-    <a class="wf-mini tone-${f.tone}" href="${f.href}"><span class="wf-tile-icon">${icon(f.icon)}</span><span><strong>${f.title}</strong><small>${f.text}</small></span></a>`).join('')}
-  </nav>
-  <section class="wf-card"><div class="wf-card-head"><h2>Recent tests</h2><a href="#edit/new">New test ${icon('arrow')}</a></div>
-    ${tests.length ? `<div class="wf-recent">${tests.slice(0, 6).map(t => `
-      <div class="wf-recent-row"><div><strong>${h.esc(t.name)}</strong><small>${niceDate(t.date)} · ${t.questions} questions · ${t.sheets || 0} sheets${t.review ? ` · <em>${t.review} need correction</em>` : ''}</small></div>
-      <div class="wf-row-actions"><a class="button secondary" href="#edit/${t.id}">Edit</a><a class="button secondary" href="#evaluate/${t.id}">Evaluate</a><a class="button" href="#reports/${t.id}">Report</a></div></div>`).join('')}</div>`
-      : `<p class="wf-empty">No tests yet. Start with <a href="#edit/new">New test</a>.</p>`}
+  ${fixList.length ? `<a class="hm-alert" href="#evaluate/${fixList[0].id}"><span class="hm-alert-icon">${icon('alert')}</span><span><b>${review} sheet${review === 1 ? '' : 's'} need${review === 1 ? 's' : ''} correction</b> · ${fixList.slice(0, 2).map(t => `${h.esc(t.name)} (${t.review})`).join(', ')}${fixList.length > 2 ? '…' : ''}</span><span class="hm-alert-go">Fix now ${icon('arrow')}</span></a>` : ''}
+  <div class="hm-grid">
+    <section class="hm-card hm-result" id="hmResult">
+      <div class="hm-card-head"><div><p class="hm-kicker">Latest result</p><h2>${latest ? h.esc(latest.name) : 'No result yet'}</h2></div>${latest ? `<a class="hm-link" href="#reports/${latest.id}">Full mark list ${icon('arrow')}</a>` : ''}</div>
+      <div class="hm-result-body">${latest ? '<div class="skeleton"></div>' : `<div class="hm-empty"><p>Check a test’s OMR sheets and the toppers will show here.</p><a class="button" href="#evaluate">Check OMR sheets</a></div>`}</div>
+    </section>
+    <aside class="hm-side">
+      <section class="hm-card hm-batches"><div class="hm-card-head"><div><p class="hm-kicker">Batches</p><h2>${batches.length} batch${batches.length === 1 ? '' : 'es'} · ${students.length} students</h2></div><a class="hm-link" href="#students">Students ${icon('arrow')}</a></div>
+        ${batches.length ? `<ul>${batches.slice(0, 6).map(([b, n], i) => `<li><span class="hm-dot c${i % 6}"></span><span class="hm-bname">${h.esc(b)}</span><b>${n}</b></li>`).join('')}</ul>${batches.length > 6 ? `<p class="hm-more">+${batches.length - 6} more</p>` : ''}` : `<div class="hm-empty"><p>Add students so names and ranks show in reports.</p><a class="button secondary" href="#students">Add students</a></div>`}
+      </section>
+      <nav class="hm-quick" aria-label="More">
+        <a href="#templates" class="q1">${icon('sheet')}<span>OMR sheets<small>Print blank sheets</small></span></a>
+        <a href="#tests" class="q2">${icon('edit')}<span>All tests<small>Edit or delete</small></span></a>
+        <a href="#backup" class="q3">${icon('database')}<span>Backup<small>Export · Import</small></span></a>
+        <a href="#students" class="q4">${icon('students')}<span>Students<small>Roll numbers</small></span></a>
+      </nav>
+    </aside>
+  </div>
+  <section class="hm-card hm-tests">
+    <div class="hm-card-head"><div><p class="hm-kicker">Tests</p><h2>Recent tests</h2></div><a class="hm-link" href="#tests">All tests ${icon('arrow')}</a></div>
+    ${tests.length ? `<div class="hm-test-list">${tests.slice(0, 6).map(t => {
+      const tag = t.review ? `<span class="hm-tag red">${t.review} to correct</span>` : t.sheets ? `<span class="hm-tag green">${t.sheets} checked</span>` : `<span class="hm-tag grey">Not checked</span>`;
+      const d = (t.date || '').split('-');
+      return `<div class="hm-test"><div class="hm-cal"><b>${d[2] || '–'}</b><span>${d[1] ? new Date(2000, +d[1] - 1, 1).toLocaleString('en', { month: 'short' }) : ''}</span></div>
+        <div class="hm-test-info"><strong>${h.esc(t.name)}</strong><small>${t.questions} questions · ${t.sheets || 0} sheets</small></div>${tag}
+        <div class="hm-test-actions"><a class="button secondary" href="#edit/${t.id}">Edit</a><a class="button secondary" href="#evaluate/${t.id}">Check</a><a class="button" href="#reports/${t.id}">Report</a></div></div>`;
+    }).join('')}</div>` : `<div class="hm-empty"><p>No tests yet. Make one, add the answer key, and start checking.</p><a class="button" href="#edit/new">New test</a></div>`}
   </section>`;
+  if (!latest) return;
+  // Toppers of the latest checked test.
+  const box = main.querySelector('#hmResult .hm-result-body');
+  try {
+    const r = await h.api(`/api/v1/tests/${latest.id}/report?kind=consolidated&names=true`);
+    if (!h.current() || !box.isConnected) return;
+    const k = name => r.keys.indexOf(name);
+    const rows = r.rows.map(c => ({ roll: c[k('roll')], name: c[k('name')], marks: Number(c[k('marks')]), pct: Number(c[k('percentage')]), rank: c[k('rank')] }));
+    if (!rows.length) { box.innerHTML = `<div class="hm-empty"><p>Sheets are read; results show after corrections are done.</p><a class="button" href="#evaluate/${latest.id}">Open</a></div>`; return; }
+    const marks = rows.map(x => x.marks), avg = marks.reduce((a, b) => a + b, 0) / marks.length;
+    const top = [...rows].sort((a, b) => b.marks - a.marks).slice(0, 5);
+    box.innerHTML = `<div class="hm-result-stats"><div><span>Students</span><b>${rows.length}</b></div><div><span>Highest</span><b>${num(Math.max(...marks))}</b></div><div><span>Average</span><b>${num(avg)}</b></div><div><span>Out of</span><b>${num(r.maximum)}</b></div></div>
+      <ol class="hm-top">${top.map((x, i) => `<li class="p${i + 1}"><span class="hm-rank">${x.rank || i + 1}</span><span class="hm-who"><strong>${x.name ? h.esc(x.name) : 'Roll ' + h.esc(x.roll)}</strong><small>Roll ${h.esc(x.roll)}</small></span><span class="hm-bar"><i style="width:${Math.max(4, Math.min(100, x.pct || 0))}%"></i></span><b class="hm-marks">${num(x.marks)}</b><span class="hm-pct">${num(x.pct)}%</span></li>`).join('')}</ol>`;
+  } catch (e) { if (box.isConnected) box.innerHTML = `<p class="hm-more">${h.esc(e.message)}</p>`; }
 }
 
 // ----------------------------------------------------------------- all tests

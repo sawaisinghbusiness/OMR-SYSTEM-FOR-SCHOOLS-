@@ -3,8 +3,8 @@ import {desktopContext,activationScreen,workspaceScreen,mountFolderIntake} from 
 import {templateScreens,templateOptions} from './templates-ui.js';
 import {homeScreen,editorScreen,evaluateScreen,reportsScreen,stopEvaluation,testsScreen} from './workflow-ui.js';
 import {svg} from './icons.js';
-const NAV_ICONS={home:'home',edit:'edit',evaluate:'evaluate',reports:'reports',students:'students',templates:'sheets',connection:'workspace',settings:'key'};
-const PAGE_TITLES={home:'Home',edit:'Tests',tests:'Tests',test:'Tests',new:'Tests',evaluate:'Evaluate',reports:'Reports',students:'Students',templates:'OMR sheets',connection:'Workspace',settings:'Settings',scanner:'Scanner'};
+const NAV_ICONS={home:'home',edit:'edit',evaluate:'evaluate',reports:'reports',students:'students',templates:'sheets',connection:'workspace',backup:'database',settings:'key'};
+const PAGE_TITLES={home:'Home',edit:'Tests',tests:'Tests',test:'Tests',new:'Tests',evaluate:'Evaluate',reports:'Reports',students:'Students',templates:'OMR sheets',connection:'Workspace',backup:'Backup',settings:'Settings',scanner:'Scanner'};
 document.querySelectorAll('[data-nav]').forEach(a=>{a.querySelector('.nav-ico').innerHTML=svg(NAV_ICONS[a.dataset.nav]||'file')});
 {const toggle=document.querySelector('#navToggle');
  const apply=c=>{document.body.classList.toggle('nav-collapsed',c);toggle.innerHTML=svg(c?'expand':'collapse');toggle.setAttribute('aria-expanded',String(!c));toggle.setAttribute('aria-label',c?'Show menu':'Collapse menu')};
@@ -95,6 +95,7 @@ async function render(){
     else if(route==='test'&&id)await testPage(id,tab,turn);
     else if(route==='tests')await testsScreen(main,wf);
     else if(route==='settings')await settingsScreen();
+    else if(route==='backup')await backupScreen(turn);
     else await homeScreen(main,wf);
     if(turn===revision)animateNavigation(location.hash.slice(1)||'home');
   }catch(e){if(turn===revision)main.innerHTML=heading('Could not open workspace','Your data has not been changed.')+`<div class="panel"><div class="panel-body"><p class="error" role="alert">${esc(e.message)}</p><div class="toolbar"><button id="retryPage">Try again</button><a class="button secondary" href="#connection">Check connection</a></div></div></div>`;document.querySelector('#retryPage')?.addEventListener('click',render)}
@@ -130,13 +131,42 @@ async function tests(turn){
   };draw();document.querySelector('#testSearch').oninput=draw;
 }
 
+// The student with the biggest numeric roll number, and the roll that would come next (zero padding kept).
+function highestRoll(list){let best=null,bestValue=-1n;for(const s of list){if(!/^\d+$/.test(s.roll))continue;const v=BigInt(s.roll);if(v>bestValue){bestValue=v;best=s}}return best}
+function nextRoll(roll){const next=(BigInt(roll)+1n).toString();return next.padStart(roll.length,'0')}
+
+async function backupScreen(turn){
+  const desktop=config.desktop&&window.pywebview;
+  const [students,tests]=await Promise.all([api('/api/v1/students'),api('/api/v1/tests')]);if(turn!==revision)return;
+  main.innerHTML=heading('Backup','Keep a copy of everything, or move all your data to another computer.')+
+  `<div class="backup-grid">
+    <section class="panel backup-card export"><div class="backup-icon">${svg('download')}</div><h2>Export backup</h2><p>Saves one <b>.omrbackup</b> file with all tests, answer keys, students, results, corrections, OMR sheet designs and the scanned sheets they use.</p>
+      <ul class="backup-facts"><li><b>${tests.length}</b> test${tests.length===1?'':'s'}</li><li><b>${students.length}</b> student${students.length===1?'':'s'}</li></ul>
+      <button type="button" id="exportBackup" ${desktop?'':'disabled'}>${svg('download')}Export backup</button><p class="subtle" id="exportState" role="status"></p></section>
+    <section class="panel backup-card import"><div class="backup-icon">${svg('upload')}</div><h2>Import backup</h2><p>Choose a <b>.omrbackup</b> file made by OMR Reader. All its data comes in and <b>replaces</b> the data on this computer.</p>
+      <ul class="backup-notes"><li>The data on this computer now is kept in a safe copy first.</li><li>Your login and activation on this computer stay the same.</li></ul>
+      <button type="button" class="secondary" id="importBackup" ${desktop?'':'disabled'}>${svg('upload')}Import backup</button><p class="subtle" id="importState" role="status"></p></section>
+  </div>
+  <section class="panel backup-tips"><div class="panel-body"><h3>Good habits</h3><p class="subtle">Export after every test and keep the file on a pen drive or Google Drive too. To use OMR Reader on a new computer: install and activate it there, then Import the latest backup. The file has student details, so share it only with people you trust.</p>${desktop?'':'<p class="error">Backup works in the OMR Reader desktop app.</p>'}</div></section>`;
+  if(!desktop)return;
+  document.querySelector('#exportBackup').onclick=async e=>{const b=e.currentTarget,out=document.querySelector('#exportState');b.disabled=true;out.textContent='Preparing backup…';try{const r=await window.pywebview.api.save_backup();if(r.error)throw Error(r.error);out.textContent=r.saved?'Saved to '+r.path:'';if(r.saved)toast('Backup saved')}catch(error){out.textContent=error.message}finally{b.disabled=false}};
+  document.querySelector('#importBackup').onclick=async e=>{const b=e.currentTarget,out=document.querySelector('#importState');
+    if(!confirm('Import a backup?\n\nAll tests, students and results on this computer will be replaced by the ones in the backup. The current data is kept in a safe copy first.'))return;
+    b.disabled=true;out.textContent='Choose the backup file…';
+    try{const r=await window.pywebview.api.import_backup();if(r.error)throw Error(r.error);if(r.cancelled){out.textContent='';return}
+      toast(`Backup imported: ${r.tests} tests, ${r.students} students`);out.textContent=`Imported ${r.name}. Earlier data kept in ${r.previous}`;setTimeout(render,900)}
+    catch(error){out.textContent=error.message;toast(error.message,true)}finally{b.disabled=false}};
+}
+
 async function students(turn){
   const list=await api('/api/v1/students');if(turn!==revision)return;
   const batches=[...new Set(list.map(s=>s.batch))].sort((a,b)=>a.localeCompare(b));
   const counts=Object.fromEntries(batches.map(b=>[b,list.filter(s=>s.batch===b).length]));
   let remembered='';try{remembered=sessionStorage.getItem('omr-student-batch')||''}catch{}
   let current=batches.includes(remembered)||remembered==='__all'?remembered:batches[0]||'';
+  const top=highestRoll(list);
   main.innerHTML=heading('Students','')+
+  `<div class="roll-strip" aria-label="Student summary"><div class="roll-tile roll-main"><span>Highest roll number</span><strong>${top?esc(top.roll):'—'}</strong><small>${top?`Next new student: <b>${esc(nextRoll(top.roll))}</b> · ${esc(top.name||'no name')}, ${esc(top.batch)}`:'Add your first student below'}</small></div><div class="roll-tile"><span>Students</span><strong>${list.length}</strong><small>in all batches</small></div><div class="roll-tile"><span>Batches</span><strong>${batches.length}</strong><small>${batches.length?esc(batches.slice(0,3).join(', '))+(batches.length>3?'…':''):'none yet'}</small></div></div>`+
   `<section class="panel add-students"><div class="panel-title"><h2>Add students</h2><a href="#" id="csvFormat" class="subtle-link">Download CSV format</a></div>
     <div class="panel-body">
       <div class="add-top">
@@ -154,12 +184,16 @@ async function students(turn){
         <div class="form-actions"><span></span><button type="submit">Import into batch</button></div>
       </form>
     </div></section>
-  <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect"><option value="__all" ${current==='__all'?'selected':''}>All students · ${list.length}</option>${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><input type="search" id="studentSearch" class="search" placeholder="Search roll, name or mobile" aria-label="Search students"></div><div id="studentRows"></div></section>`;
+  <section class="panel"><div class="panel-title register-title"><div class="register-pick">${batches.length?`<label for="batchSelect" class="visually-hidden">Batch</label><select id="batchSelect"><option value="__all" ${current==='__all'?'selected':''}>All students · ${list.length}</option>${batches.map(b=>`<option value="${esc(b)}" ${b===current?'selected':''}>${esc(b)} · ${counts[b]} student${counts[b]===1?'':'s'}</option>`).join('')}</select>`:'<h2>Student register</h2>'}</div><div class="register-tools"><input type="search" id="studentSearch" class="search" placeholder="Search roll, name or mobile" aria-label="Search students">${batches.length?`<button type="button" class="secondary" id="studentPdf">${svg('download')}Download PDF</button>`:''}</div></div><p class="batch-top subtle" id="batchTop"></p><div id="studentRows"></div></section>`;
   function draw(){
     const all=current==='__all',q=document.querySelector('#studentSearch').value.toLowerCase(),rows=list.filter(s=>(all||s.batch===current)&&(s.roll+' '+s.name+' '+(s.father||'')+' '+(s.mobile||'')).toLowerCase().includes(q));
+    const inBatch=highestRoll(all?list:list.filter(s=>s.batch===current)),pdf=document.querySelector('#studentPdf');
+    document.querySelector('#batchTop').innerHTML=inBatch?`Highest roll in ${all?'all batches':esc(current)}: <b>${esc(inBatch.roll)}</b> · next <b>${esc(nextRoll(inBatch.roll))}</b>`:'';
+    if(pdf)pdf.title=all?'All students as a PDF':'Students of '+current+' as a PDF';
     document.querySelector('#studentRows').innerHTML=!batches.length?'<div class="empty"><h3>No students yet</h3><p>Type them in above or upload a CSV or Excel file. Names then show in results.</p></div>':rows.length?`<div class="table-scroll"><table class="student-table"><thead><tr><th>ROLL NUMBER</th><th>NAME</th><th>FATHER’S NAME</th><th>MOBILE</th>${all?'<th>BATCH</th>':''}<th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(s=>`<tr data-id="${s.id}"><td>${esc(s.roll)}</td><td>${s.name?esc(s.name):'<span class="subtle">—</span>'}</td><td>${s.father?esc(s.father):'<span class="subtle">—</span>'}</td><td>${s.mobile?esc(s.mobile):'<span class="subtle">—</span>'}</td>${all?`<td class="batch-cell">${esc(s.batch)}</td>`:''}<td class="row-actions"><button type="button" class="quiet edit-student">Edit</button><button type="button" class="quiet remove-student">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><h3>No matching students</h3><p>Try another roll number or name.</p></div>';
   }
   draw();document.querySelector('#studentSearch').oninput=draw;
+  document.querySelector('#studentPdf')?.addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;try{const all=current==='__all';await download('/api/v1/students.pdf'+(all?'':'?batch='+encodeURIComponent(current)),'Students-'+((all?'All students':current).replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')||'students')+'.pdf')}finally{b.disabled=false}});
   // Edit a row in place; existing tests keep the roster they were created with.
   document.querySelector('#studentRows').addEventListener('click',async e=>{
     const row=e.target.closest('tr[data-id]');if(!row)return;const student=list.find(x=>x.id===row.dataset.id);
