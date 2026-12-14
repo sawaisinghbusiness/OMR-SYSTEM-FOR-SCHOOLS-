@@ -58,74 +58,38 @@ function confirmBox(title, text, okLabel = 'Continue', danger = false) {
 
 // ---------------------------------------------------------------------- home
 export async function homeScreen(main, h) {
-  const [tests, st] = await Promise.all([
-    h.api('/api/v1/tests'),
-    h.config?.desktop ? h.api('/desktop/status').catch(() => null) : null]);
-  if (!h.current()) return;
-  const fixList = tests.filter(t => t.review);
-  const review = fixList.reduce((n, t) => n + t.review, 0);
+  const tests = await h.api('/api/v1/tests');
+  const sheets = tests.reduce((n, t) => n + (t.sheets || 0), 0);
+  const review = tests.reduce((n, t) => n + (t.review || 0), 0);
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const flow = [
+    { href: '#edit/new', icon: 'newTest', tone: 'blue', step: '01', title: 'New test', text: 'Name, answer key and marks. Read the key straight from a filled OMR.' },
+    { href: '#evaluate', icon: 'scan', tone: 'teal', step: '02', title: 'Evaluate sheets', text: 'Pick the scan folder. Every sheet is read and checked one by one.' },
+    { href: '#reports', icon: 'report', tone: 'coral', step: '03', title: 'Reports', text: 'Mark list, subject-wise and right/wrong counts with names and rank.' },
+  ];
+  const more = [
+    { href: '#tests', icon: 'edit', tone: 'pink', title: 'All tests', text: 'Open, edit or delete a saved test' },
+    { href: '#students', icon: 'students', tone: 'blue', title: 'Students', text: 'Roll numbers and names for reports' },
+    { href: '#templates', icon: 'sheet', tone: 'teal', title: 'OMR sheets', text: 'Print or download blank answer sheets' },
+  ];
   main.innerHTML = `
-    <div class="desk-head">
-      <h1>${h.esc(st?.institute || 'Test workspace')}</h1>
-      <div class="desk-actions">
-        ${tests.length ? `<a class="button secondary" href="#evaluate">${icon('scan')}Check sheets</a>` : ''}
-        <a class="button" href="#edit/new">${icon('plus')}New test</a>
-      </div>
-    </div>
-  ${fixList.length ? `<a class="hm-alert" href="#evaluate/${fixList[0].id}"><span class="hm-alert-icon">${icon('alert')}</span><span><b>${review} sheet${review === 1 ? '' : 's'} need${review === 1 ? 's' : ''} correction</b> · ${fixList.slice(0, 2).map(t => `${h.esc(t.name)} (${t.review})`).join(', ')}${fixList.length > 2 ? '…' : ''}</span><span class="hm-alert-go">Fix now ${icon('arrow')}</span></a>` : ''}
-    <section class="panel desk-list">
-      <div class="panel-title"><h2>Recent tests</h2>${tests.length ? `<a class="hm-link" href="#tests">All tests ${icon('arrow')}</a>` : ''}</div>
-      ${tests.length ? `<div class="wf-table-scroll"><table class="wf-table">
-        <thead><tr><th>Test</th><th>Date</th><th>Sheets</th><th>Status</th><th class="n">Actions</th></tr></thead>
-        <tbody>${tests.slice(0, 6).map(t => `<tr>
-          <td><a class="wf-strong-link" href="#edit/${t.id}">${h.esc(t.name)}</a><small>${t.questions} questions</small></td>
-          <td>${niceDate(t.date)}</td><td>${t.sheets || 0}</td>
-          <td>${t.review ? `<a class="wf-chip warn" href="#evaluate/${t.id}">${t.review} to correct</a>`
-            : t.sheets ? 'Checked' : Object.keys(t.keys || {}).length ? 'Ready to check' : 'No answer key'}</td>
-          <td><div class="wf-row-actions end"><a href="#edit/${t.id}">Edit</a><a href="#evaluate/${t.id}">Check</a><a href="#reports/${t.id}">Reports</a></div></td>
-        </tr>`).join('')}</tbody></table></div>` :
-        `<div class="desk-empty">${icon('newTest','big')}<h3>No tests yet</h3><p>Select New test to enter your first answer key.</p></div>`}
-    </section>
-    <details class="desk-summary"><summary>Results and batches</summary><div></div></details>`;
-  const summary = main.querySelector('.desk-summary');
-  summary.addEventListener('toggle', async () => {
-    if (!summary.open || summary.dataset.loaded) return;
-    summary.dataset.loaded = 'true';
-    const students = await h.api('/api/v1/students').catch(() => []);
-    if (!h.current()) return;
-    const sheets = tests.reduce((n, t) => n + (t.sheets || 0), 0);
-    const checked = tests.filter(t => t.sheets).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    const latest = checked[0];
-    const batches = Object.entries(students.reduce((m, s) => (m[s.batch] = (m[s.batch] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
-    summary.querySelector('div').innerHTML = `
-      <p class="subtle">${tests.length} tests · ${sheets} sheets checked</p>
-  <div class="hm-grid">
-    <section class="hm-card hm-result" id="hmResult">
-      <div class="hm-card-head"><div><p class="hm-kicker">Latest result</p><h2>${latest ? h.esc(latest.name) : 'No result yet'}</h2></div>${latest ? `<a class="hm-link" href="#reports/${latest.id}">Full mark list ${icon('arrow')}</a>` : ''}</div>
-      <div class="hm-result-body">${latest ? '<div class="skeleton"></div>' : `<div class="hm-empty"><p>Check a test’s OMR sheets and the toppers will show here.</p><a class="button" href="#evaluate">Check OMR sheets</a></div>`}</div>
-    </section>
-    <aside class="hm-side">
-      <section class="hm-card hm-batches"><div class="hm-card-head"><div><p class="hm-kicker">Batches</p><h2>${batches.length} batch${batches.length === 1 ? '' : 'es'} · ${students.length} students</h2></div><a class="hm-link" href="#students">Students ${icon('arrow')}</a></div>
-        ${batches.length ? `<ul>${batches.slice(0, 6).map(([b, n]) => `<li><span class="hm-bname">${h.esc(b)}</span><b>${n}</b></li>`).join('')}</ul>${batches.length > 6 ? `<p class="hm-more">+${batches.length - 6} more</p>` : ''}` : `<div class="hm-empty"><p>Add students so names and ranks show in reports.</p><a class="button secondary" href="#students">Add students</a></div>`}
-      </section>
-    </aside>
-  </div>`;
-    if (!latest) return;
-    // Toppers of the latest checked test.
-    const box = main.querySelector('#hmResult .hm-result-body');
-    try {
-      const r = await h.api(`/api/v1/tests/${latest.id}/report?kind=consolidated&names=true`);
-      if (!h.current() || !box.isConnected) return;
-      const k = name => r.keys.indexOf(name);
-      const rows = r.rows.map(c => ({ roll: c[k('roll')], name: c[k('name')], marks: Number(c[k('marks')]), pct: Number(c[k('percentage')]), rank: c[k('rank')] }));
-      if (!rows.length) { box.innerHTML = `<div class="hm-empty"><p>Sheets are read; results show after corrections are done.</p><a class="button" href="#evaluate/${latest.id}">Open</a></div>`; return; }
-      const marks = rows.map(x => x.marks), avg = marks.reduce((a, b) => a + b, 0) / marks.length;
-      const top = [...rows].sort((a, b) => b.marks - a.marks).slice(0, 5);
-      box.innerHTML = `<div class="hm-result-stats"><div><span>Students</span><b>${rows.length}</b></div><div><span>Highest</span><b>${num(Math.max(...marks))}</b></div><div><span>Average</span><b>${num(avg)}</b></div><div><span>Out of</span><b>${num(r.maximum)}</b></div></div>
-        <ol class="hm-top">${top.map((x, i) => `<li class="p${i + 1}"><span class="hm-rank">${x.rank || i + 1}</span><span class="hm-who"><strong>${x.name ? h.esc(x.name) : 'Roll ' + h.esc(x.roll)}</strong><small>Roll ${h.esc(x.roll)}</small></span><span class="hm-bar"><i style="width:${Math.max(4, Math.min(100, x.pct || 0))}%"></i></span><b class="hm-marks">${num(x.marks)}</b><span class="hm-pct">${num(x.pct)}%</span></li>`).join('')}</ol>`;
-    } catch (e) { if (box.isConnected) box.innerHTML = `<p class="hm-more">${h.esc(e.message)}</p>`; }
-  });
-
+  <section class="wf-hero">
+    <div><p class="wf-eyebrow">${greet}</p><h1>What are we checking today?</h1></div>
+    <dl class="wf-stats"><div><dt>Tests</dt><dd>${tests.length}</dd></div><div><dt>Sheets read</dt><dd>${sheets}</dd></div><div class="${review ? 'warn' : ''}"><dt>Need correction</dt><dd>${review}</dd></div></dl>
+  </section>
+  <nav class="wf-flow" aria-label="Main steps">${flow.map(f => `
+    <a class="wf-tile tone-${f.tone}" href="${f.href}"><span class="wf-step">${f.step}</span><span class="wf-tile-icon">${icon(f.icon)}</span><strong>${f.title}</strong><span>${f.text}</span><span class="wf-go">${icon('arrow')}</span></a>`).join('')}
+  </nav>
+  <nav class="wf-more" aria-label="More">${more.map(f => `
+    <a class="wf-mini tone-${f.tone}" href="${f.href}"><span class="wf-tile-icon">${icon(f.icon)}</span><span><strong>${f.title}</strong><small>${f.text}</small></span></a>`).join('')}
+  </nav>
+  <section class="wf-card"><div class="wf-card-head"><h2>Recent tests</h2><a href="#edit/new">New test ${icon('arrow')}</a></div>
+    ${tests.length ? `<div class="wf-recent">${tests.slice(0, 6).map(t => `
+      <div class="wf-recent-row"><div><strong>${h.esc(t.name)}</strong><small>${niceDate(t.date)} · ${t.questions} questions · ${t.sheets || 0} sheets${t.review ? ` · <em>${t.review} need correction</em>` : ''}</small></div>
+      <div class="wf-row-actions"><a class="button secondary" href="#edit/${t.id}">Edit</a><a class="button secondary" href="#evaluate/${t.id}">Evaluate</a><a class="button" href="#reports/${t.id}">Report</a></div></div>`).join('')}</div>`
+      : `<p class="wf-empty">No tests yet. Start with <a href="#edit/new">New test</a>.</p>`}
+  </section>`;
 }
 
 // ----------------------------------------------------------------- all tests
